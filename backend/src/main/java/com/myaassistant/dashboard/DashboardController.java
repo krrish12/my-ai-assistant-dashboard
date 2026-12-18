@@ -3,7 +3,7 @@ import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = {"http://localhost:5173"})
+@CrossOrigin(origins = {"http://localhost:5173", "https://my-ai-assistant-dashboard-7tq2.onrender.com"})
 public class DashboardController {
   @GetMapping("/health")
   public Map<String,Object> health() { return Map.of("status","ok","service","my-ai-assistant-dashboard"); }
