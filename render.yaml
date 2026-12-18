@@ -8,6 +8,19 @@ services:
     dockerContext: .
     healthCheckPath: /actuator/health
     autoDeploy: true
+    envVars:
+      - key: RUNWAY_API_KEY
+        sync: false
+      - key: BIGMODEL_API_KEY
+        sync: false
+      - key: BIGMODEL_IMAGE_MODEL
+        sync: false
+      - key: VIDEO_API_ACCESS_TOKEN
+        sync: false
+      - key: RUNWAY_VIDEO_MODEL
+        value: seedance2_5
+      - key: BIGMODEL_VIDEO_MODEL
+        value: seedance-2.5
 
   - type: web
     name: my-ai-assistant-dashboard
