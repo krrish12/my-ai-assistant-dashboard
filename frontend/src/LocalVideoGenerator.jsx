@@ -169,7 +169,7 @@ export default function LocalVideoGenerator({ onBack }) {
   const progress = Math.max(0, Math.min(100, Number(job?.progress) || 0));
   return <div className="video-workspace">
     <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to overview</button>
-    <div className="video-intro"><div className="video-mark"><Film size={22}/></div><div><p className="eyebrow">NO PAID AI API</p><h1>Local Python Video</h1><p className="muted">Create a Telugu video prompt from a topic, narrate it, and render it with motion title cards or your own images.</p></div></div>
+    <div className="video-intro"><div className="video-mark"><Film size={22}/></div><div><p className="eyebrow">LOCAL + OPTIONAL AI VIDEO</p><h1>Local Python Video</h1><p className="muted">Create a Telugu video prompt from a topic, narrate it, and render it with motion title cards or your own images.</p></div></div>
     <div className="video-layout">
       <form className="panel generator-form" onSubmit={start}>
         <div className="form-section"><label htmlFor="promptTopic">వీడియో అంశం / Video topic</label><textarea id="promptTopic" rows="2" maxLength="300" value={topic} onChange={e => setTopic(e.target.value)} placeholder="ఉదా: హైదరాబాద్ నగర అందాలు, అంతరిక్ష ప్రయాణం, ప్రకృతి దృశ్యాలు"/><button className="generate-button" type="button" onClick={generatePrompt} disabled={promptBusy || busy}>{promptBusy ? <><LoaderCircle className="spin" size={16}/> Generating with AI…</> : <><WandSparkles size={16}/> Generate AI Telugu video prompt</>}</button><small>Gemini AI creates a topic-specific Telugu cinematic prompt. Free-tier quota applies; generation needs GEMINI_API_KEY on the backend.</small></div>
@@ -196,7 +196,7 @@ export default function LocalVideoGenerator({ onBack }) {
           <small>This sends your prompt to Gemini Omni on Google Cloud and returns an actual MP4 scene. Generation is only requested when you press this button; Google Cloud billing or credits may apply.</small>
           {aiClipUrl && <div className="video-result"><video controls playsInline src={aiClipUrl}/><a href={aiClipUrl} download="ai-generated-scene.mp4">Download AI-generated scene</a></div>}
         </div>
-        <p className="cost-note">AI prompt generation uses Gemini when configured and may be subject to free-tier limits. The video renderer itself uses Pillow and FFmpeg, not a generative video model. Prompt-only mode makes animated title cards; uploaded images become a motion slideshow. No paid API is called.</p>
+        <p className="cost-note">Gemini prompt writing may use your configured text API quota. The local renderer still uses Pillow and FFmpeg. Only the separate “Generate real AI video scene” button calls Google Cloud video generation, which may use billable credits.</p>
       </form>
       <aside className="panel job-panel">
         <div className="panel-head"><div><h2>Local job status</h2><p className="muted">Asynchronous rendering progress</p></div><span className="tag">LOCAL RENDER</span></div>
