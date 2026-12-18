@@ -93,3 +93,12 @@ def test_jobs_reject_when_renderer_queue_is_full(monkeypatch):
     )
     assert response.status_code == 429
     assert "busy" in response.json()["detail"].lower()
+
+
+def test_prompt_only_keeps_full_prompt_in_one_scene():
+    prompt = "Hyderabad at sunrise. Charminar glows in golden light. A cinematic city view."
+    assert main.build_scene_captions(prompt, 0) == [prompt]
+
+
+def test_image_scenes_split_prompt_into_captions():
+    assert main.build_scene_captions("First scene. Second scene!", 2) == ["First scene", "Second scene"]
