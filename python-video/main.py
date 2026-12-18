@@ -1,0 +1,283 @@
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+import subprocess
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Literal
+
+from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+APP_DIR = Path(__file__).resolve().parent
+DATA_DIR = Path(os.getenv("LOCAL_VIDEO_DATA_DIR", str(APP_DIR / "data"))).resolve()
+UPLOAD_DIR = DATA_DIR / "uploads"
+OUTPUT_DIR = DATA_DIR / "outputs"
+DB_PATH = DATA_DIR / "jobs.sqlite3"
+MAX_UPLOAD_BYTES = int(os.getenv("LOCAL_VIDEO_MAX_UPLOAD_BYTES", "12582912"))
+MAX_IMAGES = 8
+MAX_PROMPT_CHARS = 1200
+ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
+WIDTH_HEIGHT = {"9:16": (720, 1280), "16:9": (1280, 720), "1:1": (720, 720)}
+LOCK = threading.Lock()
+
+for folder in (DATA_DIR, UPLOAD_DIR, OUTPUT_DIR):
+    folder.mkdir(parents=True, exist_ok=True)
+
+app = FastAPI(title="My AI Assistant - Local Video Renderer", version="1.0.0")
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS video_jobs (
+                id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                prompt TEXT NOT NULL,
+                aspect_ratio TEXT NOT NULL,
+                duration_seconds INTEGER NOT NULL,
+                progress INTEGER NOT NULL DEFAULT 0,
+                output_file TEXT,
+                error TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+
+
+init_db()
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def require_token(token: str | None):
+    expected = os.getenv("LOCAL_VIDEO_ACCESS_TOKEN", "")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Local video service is not configured: set LOCAL_VIDEO_ACCESS_TOKEN on the server.")
+    if not token or not __secure_compare(token, expected):
+        raise HTTPException(status_code=401, detail="Invalid video access token.")
+
+
+def __secure_compare(a: str, b: str) -> bool:
+    import hmac
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
+def update_job(job_id: str, **fields):
+    fields["updated_at"] = now()
+    columns = ", ".join(f"{key}=?" for key in fields)
+    with db() as conn:
+        conn.execute(f"UPDATE video_jobs SET {columns} WHERE id=?", (*fields.values(), job_id))
+
+
+def get_job(job_id: str):
+    with db() as conn:
+        row = conn.execute("SELECT * FROM video_jobs WHERE id=?", (job_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Video job not found.")
+    return dict(row)
+
+
+def find_font(size: int):
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
+    ]
+    for candidate in candidates:
+        if Path(candidate).exists():
+            return ImageFont.truetype(candidate, size=size)
+    return ImageFont.load_default()
+
+
+def wrap_text(draw, text: str, font, max_width: int):
+    words = text.split()
+    lines, current = [], ""
+    for word in words:
+        test = f"{current} {word}".strip()
+        if draw.textbbox((0, 0), test, font=font)[2] <= max_width:
+            current = test
+        else:
+            if current:
+                lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return lines[:5]
+
+
+def make_title_card(text: str, output: Path, size: tuple[int, int], index: int):
+    width, height = size
+    image = Image.new("RGB", size)
+    pixels = image.load()
+    for y in range(height):
+        for x in range(width):
+            t = (x / max(1, width - 1) * 0.45) + (y / max(1, height - 1) * 0.55)
+            pixels[x, y] = (int(8 + 12 * t), int(18 + 28 * t), int(42 + 75 * t))
+    draw = ImageDraw.Draw(image, "RGBA")
+    draw.ellipse((int(width*.65), int(height*.12), int(width*1.15), int(height*.62)), fill=(36, 105, 190, 55))
+    draw.rounded_rectangle((int(width*.07), int(height*.30), int(width*.93), int(height*.72)), radius=28, fill=(4, 10, 24, 155), outline=(125, 180, 255, 100), width=2)
+    title_font = find_font(max(28, int(width * .065)))
+    sub_font = find_font(max(18, int(width * .027)))
+    lines = wrap_text(draw, text, title_font, int(width*.76))
+    line_height = int(width*.085)
+    total_height = len(lines) * line_height
+    y = (height-total_height)//2
+    for line in lines:
+        box = draw.textbbox((0, 0), line, font=title_font)
+        draw.text(((width-(box[2]-box[0]))//2, y), line, font=title_font, fill=(250, 252, 255, 255), stroke_width=1, stroke_fill=(0, 0, 0, 150))
+        y += line_height
+    footer = f"MY AI ASSISTANT  •  SCENE {index + 1}"
+    draw.text((int(width*.08), int(height*.82)), footer, font=sub_font, fill=(175, 205, 245, 230))
+    image.save(output, "JPEG", quality=90)
+
+
+def prepare_scene(source: Path, target: Path, size: tuple[int, int], caption: str, index: int):
+    width, height = size
+    with Image.open(source) as opened:
+        image = ImageOps.fit(opened.convert("RGB"), size, method=Image.Resampling.LANCZOS)
+    overlay = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    draw.rectangle((0, int(height*.72), width, height), fill=(0, 0, 0, 145))
+    font = find_font(max(22, int(width*.04)))
+    lines = wrap_text(draw, caption, font, int(width*.84))
+    y = int(height*.77)
+    for line in lines:
+        draw.text((int(width*.08), y), line, font=font, fill=(255,255,255,255))
+        y += int(width*.055)
+    Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB").save(target, "JPEG", quality=90)
+
+
+def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str]):
+    work_dir = DATA_DIR / job_id
+    work_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        update_job(job_id, status="processing", progress=5, error=None)
+        size = WIDTH_HEIGHT[ratio]
+        scenes = max(1, len(source_files))
+        captions = [part.strip() for part in re.split(r"[\n.!?]+", prompt) if part.strip()]
+        scene_files = []
+        for i in range(scenes):
+            scene_path = work_dir / f"scene_{i:02d}.jpg"
+            caption = captions[i] if i < len(captions) else prompt
+            if source_files:
+                prepare_scene(Path(source_files[i]), scene_path, size, caption, i)
+            else:
+                make_title_card(caption, scene_path, size, i)
+            scene_files.append(scene_path)
+            update_job(job_id, progress=10 + int(25 * (i + 1) / scenes))
+
+        segment_seconds = max(2, duration // scenes)
+        remainder = duration - segment_seconds * scenes
+        segment_paths = []
+        for i, scene in enumerate(scene_files):
+            seconds = segment_seconds + (1 if i < remainder else 0)
+            segment = work_dir / f"segment_{i:02d}.mp4"
+            command = [
+                "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-i", str(scene),
+                "-t", str(seconds), "-vf",
+                f"scale={size[0]}:{size[1]}:force_original_aspect_ratio=increase,crop={size[0]}:{size[1]},zoompan=z='min(zoom+0.0008,1.04)':d=1:s={size[0]}x{size[1]}:fps=24,format=yuv420p",
+                "-r", "24", "-an", "-c:v", "libx264", "-preset", "ultrafast", str(segment)
+            ]
+            subprocess.run(command, check=True, capture_output=True, text=True, timeout=180)
+            segment_paths.append(segment)
+            update_job(job_id, progress=40 + int(45 * (i + 1) / scenes))
+
+        concat_file = work_dir / "concat.txt"
+        concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in segment_paths), encoding="utf-8")
+        output = OUTPUT_DIR / f"{job_id}.mp4"
+        subprocess.run([
+            "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
+            "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(output)
+        ], check=True, capture_output=True, text=True, timeout=180)
+        update_job(job_id, status="succeeded", progress=100, output_file=str(output), error=None)
+    except Exception as exc:
+        update_job(job_id, status="failed", error=(str(exc) or "Video rendering failed")[:1000], progress=100)
+    finally:
+        for filename in source_files:
+            try:
+                Path(filename).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "renderer": "local-python-ffmpeg", "paid_apis_used": False}
+
+
+@app.post("/api/local-video/jobs", status_code=202)
+async def create_job(
+    background_tasks: BackgroundTasks,
+    prompt: str = Form(..., max_length=MAX_PROMPT_CHARS),
+    aspect_ratio: Literal["9:16", "16:9", "1:1"] = Form("9:16"),
+    duration_seconds: int = Form(12, ge=4, le=30),
+    images: list[UploadFile] = File(default=[]),
+    x_video_access_token: str | None = Header(default=None),
+):
+    require_token(x_video_access_token)
+    prompt = prompt.strip()
+    if not prompt:
+        raise HTTPException(status_code=422, detail="Prompt cannot be empty.")
+    if len(images) > MAX_IMAGES:
+        raise HTTPException(status_code=422, detail=f"Upload at most {MAX_IMAGES} images.")
+    job_id = str(uuid.uuid4())
+    stored_files = []
+    try:
+        for image in images:
+            if image.content_type not in ALLOWED_TYPES:
+                raise HTTPException(status_code=415, detail="Only JPEG, PNG and WebP images are accepted.")
+            data = await image.read()
+            if not data or len(data) > MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="Each image must be non-empty and at most 12 MB.")
+            path = UPLOAD_DIR / f"{job_id}_{len(stored_files)}.img"
+            path.write_bytes(data)
+            stored_files.append(str(path))
+            with Image.open(path) as check:
+                check.verify()
+    except Exception:
+        for path in stored_files:
+            Path(path).unlink(missing_ok=True)
+        raise
+
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO video_jobs(id,status,prompt,aspect_ratio,duration_seconds,progress,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+            (job_id, "queued", prompt, aspect_ratio, duration_seconds, 0, now(), now())
+        )
+    background_tasks.add_task(render_job, job_id, prompt, aspect_ratio, duration_seconds, stored_files)
+    return {"job_id": job_id, "status": "queued", "status_url": f"/api/local-video/jobs/{job_id}", "paid_apis_used": False}
+
+
+@app.get("/api/local-video/jobs/{job_id}")
+def job_status(job_id: str, x_video_access_token: str | None = Header(default=None)):
+    require_token(x_video_access_token)
+    job = get_job(job_id)
+    result = {key: job[key] for key in ("id", "status", "progress", "aspect_ratio", "duration_seconds", "error", "created_at", "updated_at")}
+    if job["status"] == "succeeded":
+        result["download_url"] = f"/api/local-video/jobs/{job_id}/download"
+    return result
+
+
+@app.get("/api/local-video/jobs/{job_id}/download")
+def download_video(job_id: str, x_video_access_token: str | None = Header(default=None)):
+    require_token(x_video_access_token)
+    job = get_job(job_id)
+    if job["status"] != "succeeded" or not job["output_file"]:
+        raise HTTPException(status_code=409, detail="Video is not ready.")
+    output = Path(job["output_file"]).resolve()
+    if OUTPUT_DIR not in output.parents or not output.is_file():
+        raise HTTPException(status_code=404, detail="Video file not found.")
+    return FileResponse(output, media_type="video/mp4", filename=f"{job_id}.mp4")
