@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import asyncio
 import re
 import sqlite3
 import subprocess
@@ -194,18 +195,57 @@ def select_tts_voice(text: str, requested: str = "auto") -> str | None:
     return "te" if any("\u0c00" <= char <= "\u0c7f" for char in text) else "en"
 
 
+def neural_tts_voice(language: str) -> str:
+    """Return a Microsoft Edge neural voice for the selected language."""
+    configured = os.getenv("LOCAL_VIDEO_NEURAL_TTS_VOICE", "").strip()
+    if configured:
+        return configured
+    return "te-IN-ShrutiNeural" if language == "te" else "en-US-AriaNeural"
+
+
 def make_voiceover(text: str, output: Path, voice_choice: str = "auto") -> Path | None:
-    """Create an offline narration track when eSpeak NG is installed."""
+    """Prefer free online neural narration; fall back to offline eSpeak NG."""
     speech = (text or "").strip()
+    if not speech:
+        return None
+    language = select_tts_voice(speech, voice_choice)
+    if not language:
+        return None
+
+    # edge-tts uses the online Edge Read Aloud service and needs no API key.
+    # It needs outbound internet access; failures fall back to local eSpeak.
+    try:
+        import edge_tts
+
+        neural_output = output.with_suffix(".mp3")
+
+        async def synthesize():
+            communicator = edge_tts.Communicate(
+                speech[:1200],
+                neural_tts_voice(language),
+                rate=os.getenv("LOCAL_VIDEO_NEURAL_TTS_RATE", "-5%"),
+                pitch=os.getenv("LOCAL_VIDEO_NEURAL_TTS_PITCH", "+0Hz"),
+                volume="+0%",
+            )
+            await asyncio.wait_for(communicator.save(str(neural_output)), timeout=75)
+
+        asyncio.run(synthesize())
+        if neural_output.is_file() and neural_output.stat().st_size > 256:
+            return neural_output
+        neural_output.unlink(missing_ok=True)
+    except Exception:
+        try:
+            output.with_suffix(".mp3").unlink(missing_ok=True)
+        except OSError:
+            pass
+
     executable = shutil.which("espeak-ng")
-    if not speech or not executable:
+    if not executable:
         return None
-    voice = select_tts_voice(speech, voice_choice)
-    if not voice:
-        return None
+    fallback_voice = language
     try:
         subprocess.run(
-            [executable, "-v", voice, "-s", os.getenv("LOCAL_VIDEO_TTS_SPEED", "150"), "-w", str(output), speech[:1200]],
+            [executable, "-v", fallback_voice, "-s", os.getenv("LOCAL_VIDEO_TTS_SPEED", "150"), "-w", str(output), speech[:1200]],
             check=True, capture_output=True, text=True, timeout=90,
         )
     except (subprocess.SubprocessError, OSError):
