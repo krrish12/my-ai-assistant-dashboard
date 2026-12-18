@@ -360,3 +360,13 @@ def test_requested_voiceover_failure_marks_job_failed(monkeypatch, tmp_path):
     failure = next(update for update in updates if update.get("status") == "failed")
     assert failure["error"] == "Video rendering failed. Please try again."
     assert not (output_dir / "missing-voice-job.mp4").exists()
+
+
+def test_neural_tts_voice_selects_telugu_and_english():
+    assert main.neural_tts_voice("te") == "te-IN-ShrutiNeural"
+    assert main.neural_tts_voice("en") == "en-US-AriaNeural"
+
+
+def test_neural_tts_voice_can_be_configured(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_NEURAL_TTS_VOICE", "te-IN-MohanNeural")
+    assert main.neural_tts_voice("en") == "te-IN-MohanNeural"
