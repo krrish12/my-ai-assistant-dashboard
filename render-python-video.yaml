@@ -1,0 +1,18 @@
+# Separate, opt-in Blueprint for the local Python video renderer.
+# This file is intentionally separate from render.yaml so the existing
+# dashboard/backend Blueprint is not changed by this proposal.
+services:
+  - type: web
+    name: my-ai-assistant-python-video
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    rootDir: python-video
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: LOCAL_VIDEO_ACCESS_TOKEN
+        generateValue: true
