@@ -259,6 +259,8 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
             "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(silent_video)
         ], check=True, capture_output=True, text=True, timeout=180)
         narration = make_voiceover(prompt, work_dir / "voiceover.wav", voice_choice)
+        if voice_choice != "off" and narration is None:
+            raise RuntimeError("Requested offline narration is unavailable. Check eSpeak NG and its language data.")
         if narration:
             subprocess.run([
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(silent_video), "-i", str(narration),
