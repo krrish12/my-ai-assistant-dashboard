@@ -169,6 +169,12 @@ def prepare_scene(source: Path, target: Path, size: tuple[int, int], caption: st
     Image.alpha_composite(image.convert("RGBA"), overlay).convert("RGB").save(target, "JPEG", quality=90)
 
 
+def build_scene_captions(prompt: str, image_count: int) -> list[str]:
+    if image_count == 0:
+        return [prompt.strip()]
+    return [part.strip() for part in re.split(r"[\\n.!?]+", prompt) if part.strip()]
+
+
 def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str]):
     work_dir = DATA_DIR / job_id
     RENDER_LIMIT.acquire()
