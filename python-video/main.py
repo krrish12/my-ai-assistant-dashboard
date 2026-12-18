@@ -13,7 +13,7 @@ from typing import Literal
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps, UnidentifiedImageError
 
 APP_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("LOCAL_VIDEO_DATA_DIR", str(APP_DIR / "data"))).resolve()
@@ -282,8 +282,11 @@ async def create_job(
                     destination.write(chunk)
             if total_bytes == 0:
                 raise HTTPException(status_code=413, detail="Each image must be non-empty and at most 12 MB.")
-            with Image.open(path) as check:
-                check.verify()
+            try:
+                with Image.open(path) as check:
+                    check.verify()
+            except (UnidentifiedImageError, OSError):
+                raise HTTPException(status_code=415, detail="Uploaded file is not a valid JPEG, PNG or WebP image.")
         with db() as conn:
             conn.execute(
                 "INSERT INTO video_jobs(id,status,prompt,aspect_ratio,duration_seconds,progress,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
