@@ -75,7 +75,7 @@ public class LocalVideoController {
         }
       }
     }
-    Map result = http.post().uri(pythonServiceUrl + "/api/local-video/jobs")
+    Map result = http.post().uri(pythonServiceBaseUrl() + "/api/local-video/jobs")
         .header("X-Video-Access-Token", pythonAccessToken)
         .contentType(MediaType.MULTIPART_FORM_DATA)
         .body(body.build()).retrieve().body(Map.class);
@@ -98,7 +98,7 @@ public class LocalVideoController {
       @PathVariable String jobId) {
     authorize(suppliedToken);
     requirePythonConfig();
-    byte[] bytes = http.get().uri(pythonServiceUrl + "/api/local-video/jobs/{id}/download", jobId)
+    byte[] bytes = http.get().uri(pythonServiceBaseUrl() + "/api/local-video/jobs/{id}/download", jobId)
         .header("X-Video-Access-Token", pythonAccessToken).retrieve().body(byte[].class);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("video/mp4"))
