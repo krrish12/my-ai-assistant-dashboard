@@ -183,20 +183,26 @@ def build_scene_captions(prompt: str, image_count: int) -> list[str]:
     return [part.strip() for part in re.split(r"[\n.!?]+", prompt) if part.strip()]
 
 
-def select_tts_voice(text: str) -> str:
+def select_tts_voice(text: str, requested: str = "auto") -> str | None:
+    if requested == "off":
+        return None
+    if requested in {"te", "en"}:
+        return requested
     configured = os.getenv("LOCAL_VIDEO_TTS_VOICE", "").strip()
     if configured:
         return configured
-    return "te" if any("\u0c00" <= char <= "\u0c7f" for char in text) else "en"
+    return "te" if any("\\u0c00" <= char <= "\\u0c7f" for char in text) else "en"
 
 
-def make_voiceover(text: str, output: Path) -> Path | None:
+def make_voiceover(text: str, output: Path, voice_choice: str = "auto") -> Path | None:
     """Create an offline narration track when eSpeak NG is installed."""
     speech = (text or "").strip()
     executable = shutil.which("espeak-ng")
     if not speech or not executable:
         return None
-    voice = select_tts_voice(speech)
+    voice = select_tts_voice(speech, voice_choice)
+    if not voice:
+        return None
     try:
         subprocess.run(
             [executable, "-v", voice, "-s", os.getenv("LOCAL_VIDEO_TTS_SPEED", "150"), "-w", str(output), speech[:1200]],
@@ -208,7 +214,7 @@ def make_voiceover(text: str, output: Path) -> Path | None:
     return output if output.is_file() and output.stat().st_size > 44 else None
 
 
-def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str]):
+def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str], voice_choice: str = "auto"):
     work_dir = DATA_DIR / job_id
     RENDER_LIMIT.acquire()
     output = OUTPUT_DIR / f"{job_id}.mp4"
@@ -252,7 +258,7 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
             "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
             "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(silent_video)
         ], check=True, capture_output=True, text=True, timeout=180)
-        narration = make_voiceover(prompt, work_dir / "voiceover.wav")
+        narration = make_voiceover(prompt, work_dir / "voiceover.wav", voice_choice)
         if narration:
             subprocess.run([
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(silent_video), "-i", str(narration),
@@ -289,6 +295,7 @@ async def create_job(
     prompt: str = Form(..., max_length=MAX_PROMPT_CHARS),
     aspect_ratio: Literal["9:16", "16:9", "1:1"] = Form("9:16"),
     duration_seconds: int = Form(12, ge=4, le=30),
+    voice_language: Literal["auto", "en", "te", "off"] = Form("auto"),
     images: list[UploadFile] = File(default=[]),
     x_video_access_token: str | None = Header(default=None),
 ):
@@ -327,7 +334,7 @@ async def create_job(
                 "INSERT INTO video_jobs(id,status,prompt,aspect_ratio,duration_seconds,progress,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
                 (job_id, "queued", prompt, aspect_ratio, duration_seconds, 0, now(), now())
             )
-        background_tasks.add_task(render_job, job_id, prompt, aspect_ratio, duration_seconds, stored_files)
+        background_tasks.add_task(render_job, job_id, prompt, aspect_ratio, duration_seconds, stored_files, voice_language)
     except Exception:
         for path in stored_files:
             Path(path).unlink(missing_ok=True)
