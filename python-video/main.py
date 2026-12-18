@@ -183,6 +183,31 @@ def build_scene_captions(prompt: str, image_count: int) -> list[str]:
     return [part.strip() for part in re.split(r"[\n.!?]+", prompt) if part.strip()]
 
 
+def select_tts_voice(text: str) -> str:
+    configured = os.getenv("LOCAL_VIDEO_TTS_VOICE", "").strip()
+    if configured:
+        return configured
+    return "te" if any("\u0c00" <= char <= "\u0c7f" for char in text) else "en"
+
+
+def make_voiceover(text: str, output: Path) -> Path | None:
+    """Create an offline narration track when eSpeak NG is installed."""
+    speech = (text or "").strip()
+    executable = shutil.which("espeak-ng")
+    if not speech or not executable:
+        return None
+    voice = select_tts_voice(speech)
+    try:
+        subprocess.run(
+            [executable, "-v", voice, "-s", os.getenv("LOCAL_VIDEO_TTS_SPEED", "150"), "-w", str(output), speech[:1200]],
+            check=True, capture_output=True, text=True, timeout=90,
+        )
+    except (subprocess.SubprocessError, OSError):
+        output.unlink(missing_ok=True)
+        return None
+    return output if output.is_file() and output.stat().st_size > 44 else None
+
+
 def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str]):
     work_dir = DATA_DIR / job_id
     RENDER_LIMIT.acquire()
@@ -222,10 +247,20 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
 
         concat_file = work_dir / "concat.txt"
         concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in segment_paths), encoding="utf-8")
+        silent_video = work_dir / "silent_video.mp4"
         subprocess.run([
             "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
-            "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(output)
+            "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(silent_video)
         ], check=True, capture_output=True, text=True, timeout=180)
+        narration = make_voiceover(prompt, work_dir / "voiceover.wav")
+        if narration:
+            subprocess.run([
+                "ffmpeg", "-y", "-loglevel", "error", "-i", str(silent_video), "-i", str(narration),
+                "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
+                "-shortest", "-movflags", "+faststart", str(output)
+            ], check=True, capture_output=True, text=True, timeout=180)
+        else:
+            shutil.copy2(silent_video, output)
         update_job(job_id, status="succeeded", progress=100, output_file=str(output), error=None)
         succeeded = True
     except Exception:
