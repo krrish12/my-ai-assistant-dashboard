@@ -263,7 +263,7 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
             subprocess.run([
                 "ffmpeg", "-y", "-loglevel", "error", "-i", str(silent_video), "-i", str(narration),
                 "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac",
-                "-shortest", "-movflags", "+faststart", str(output)
+                "-af", "apad", "-t", str(duration), "-movflags", "+faststart", str(output)
             ], check=True, capture_output=True, text=True, timeout=180)
         else:
             shutil.copy2(silent_video, output)
