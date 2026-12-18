@@ -126,3 +126,51 @@ def test_init_db_marks_interrupted_jobs_failed(monkeypatch, tmp_path):
         "running-job": "failed",
         "done-job": "succeeded",
     }
+
+
+def test_render_job_cleans_intermediate_files_after_success(monkeypatch, tmp_path):
+    data_dir = tmp_path / "data"
+    output_dir = data_dir / "outputs"
+    output_dir.mkdir(parents=True)
+    monkeypatch.setattr(main, "DATA_DIR", data_dir)
+    monkeypatch.setattr(main, "OUTPUT_DIR", output_dir)
+    monkeypatch.setattr(main, "RENDER_LIMIT", __import__("threading").BoundedSemaphore(1))
+    monkeypatch.setattr(main, "JOB_ADMISSION", __import__("threading").BoundedSemaphore(1))
+    monkeypatch.setattr(main, "make_title_card", lambda prompt, target, size, index: target.write_bytes(b"scene"))
+    updates = []
+    monkeypatch.setattr(main, "update_job", lambda job_id, **fields: updates.append(fields))
+
+    def fake_ffmpeg(command, **kwargs):
+        Path(command[-1]).write_bytes(b"video")
+
+    monkeypatch.setattr(main.subprocess, "run", fake_ffmpeg)
+    main.render_job("success-job", "A city at sunrise", "9:16", 4, [])
+
+    assert (output_dir / "success-job.mp4").read_bytes() == b"video"
+    assert not (data_dir / "success-job").exists()
+    assert any(update.get("status") == "succeeded" for update in updates)
+
+
+def test_render_job_removes_partial_output_after_failure(monkeypatch, tmp_path):
+    data_dir = tmp_path / "data"
+    output_dir = data_dir / "outputs"
+    output_dir.mkdir(parents=True)
+    monkeypatch.setattr(main, "DATA_DIR", data_dir)
+    monkeypatch.setattr(main, "OUTPUT_DIR", output_dir)
+    monkeypatch.setattr(main, "RENDER_LIMIT", __import__("threading").BoundedSemaphore(1))
+    monkeypatch.setattr(main, "JOB_ADMISSION", __import__("threading").BoundedSemaphore(1))
+    monkeypatch.setattr(main, "make_title_card", lambda prompt, target, size, index: target.write_bytes(b"scene"))
+    updates = []
+    monkeypatch.setattr(main, "update_job", lambda job_id, **fields: updates.append(fields))
+
+    def fail_ffmpeg(command, **kwargs):
+        Path(command[-1]).write_bytes(b"partial")
+        raise RuntimeError("internal ffmpeg details")
+
+    monkeypatch.setattr(main.subprocess, "run", fail_ffmpeg)
+    main.render_job("failed-job", "A city at sunrise", "9:16", 4, [])
+
+    assert not (output_dir / "failed-job.mp4").exists()
+    assert not (data_dir / "failed-job").exists()
+    failure = next(update for update in updates if update.get("status") == "failed")
+    assert failure["error"] == "Video rendering failed. Please try again."
