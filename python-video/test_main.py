@@ -135,7 +135,9 @@ def test_render_job_cleans_intermediate_files_after_success(monkeypatch, tmp_pat
     monkeypatch.setattr(main, "DATA_DIR", data_dir)
     monkeypatch.setattr(main, "OUTPUT_DIR", output_dir)
     monkeypatch.setattr(main, "RENDER_LIMIT", __import__("threading").BoundedSemaphore(1))
-    monkeypatch.setattr(main, "JOB_ADMISSION", __import__("threading").BoundedSemaphore(1))
+    admission = __import__("threading").BoundedSemaphore(1)
+    admission.acquire()
+    monkeypatch.setattr(main, "JOB_ADMISSION", admission)
     monkeypatch.setattr(main, "make_title_card", lambda prompt, target, size, index: target.write_bytes(b"scene"))
     updates = []
     monkeypatch.setattr(main, "update_job", lambda job_id, **fields: updates.append(fields))
@@ -158,7 +160,9 @@ def test_render_job_removes_partial_output_after_failure(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "DATA_DIR", data_dir)
     monkeypatch.setattr(main, "OUTPUT_DIR", output_dir)
     monkeypatch.setattr(main, "RENDER_LIMIT", __import__("threading").BoundedSemaphore(1))
-    monkeypatch.setattr(main, "JOB_ADMISSION", __import__("threading").BoundedSemaphore(1))
+    admission = __import__("threading").BoundedSemaphore(1)
+    admission.acquire()
+    monkeypatch.setattr(main, "JOB_ADMISSION", admission)
     monkeypatch.setattr(main, "make_title_card", lambda prompt, target, size, index: target.write_bytes(b"scene"))
     updates = []
     monkeypatch.setattr(main, "update_job", lambda job_id, **fields: updates.append(fields))
