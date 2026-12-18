@@ -57,9 +57,17 @@ export default function LocalVideoGenerator({ onBack }) {
         },
         body: JSON.stringify({ topic: topic.trim() })
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.detail || result.message || 'AI prompt generation failed.');
-      if (!result.prompt || !result.prompt.trim()) throw new Error('AI returned an empty prompt. Please try again.');
+      const responseText = await response.text();
+      let result = {};
+      try { result = responseText ? JSON.parse(responseText) : {}; }
+      catch { result = { message: responseText.slice(0, 300) }; }
+      const serverMessage = result.detail || result.message || result.error || result.title;
+      if (!response.ok) {
+        throw new Error(serverMessage || `AI prompt request failed (HTTP ${response.status}).`);
+      }
+      if (!result.prompt || !result.prompt.trim()) {
+        throw new Error(serverMessage || 'Gemini returned an empty prompt. Please try again.');
+      }
       setPrompt(result.prompt.trim());
       setVoiceLanguage('te');
     } catch (e) {
