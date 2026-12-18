@@ -214,30 +214,31 @@ def make_voiceover(text: str, output: Path, voice_choice: str = "auto") -> Path 
 
     # edge-tts uses the online Edge Read Aloud service and needs no API key.
     # It needs outbound internet access; failures fall back to local eSpeak.
-    try:
-        import edge_tts
-
-        neural_output = output.with_suffix(".mp3")
-
-        async def synthesize():
-            communicator = edge_tts.Communicate(
-                speech[:1200],
-                neural_tts_voice(language),
-                rate=os.getenv("LOCAL_VIDEO_NEURAL_TTS_RATE", "-5%"),
-                pitch=os.getenv("LOCAL_VIDEO_NEURAL_TTS_PITCH", "+0Hz"),
-                volume="+0%",
-            )
-            await asyncio.wait_for(communicator.save(str(neural_output)), timeout=75)
-
-        asyncio.run(synthesize())
-        if neural_output.is_file() and neural_output.stat().st_size > 256:
-            return neural_output
-        neural_output.unlink(missing_ok=True)
-    except Exception:
+    if os.getenv("LOCAL_VIDEO_NEURAL_TTS_ENABLED", "true").lower() not in {"0", "false", "no"}:
         try:
-            output.with_suffix(".mp3").unlink(missing_ok=True)
-        except OSError:
-            pass
+            import edge_tts
+
+            neural_output = output.with_suffix(".mp3")
+
+            async def synthesize():
+                communicator = edge_tts.Communicate(
+                    speech[:1200],
+                    neural_tts_voice(language),
+                    rate=os.getenv("LOCAL_VIDEO_NEURAL_TTS_RATE", "-5%"),
+                    pitch=os.getenv("LOCAL_VIDEO_NEURAL_TTS_PITCH", "+0Hz"),
+                    volume="+0%",
+                )
+                await asyncio.wait_for(communicator.save(str(neural_output)), timeout=75)
+
+            asyncio.run(synthesize())
+            if neural_output.is_file() and neural_output.stat().st_size > 256:
+                return neural_output
+            neural_output.unlink(missing_ok=True)
+        except Exception:
+            try:
+                output.with_suffix(".mp3").unlink(missing_ok=True)
+            except OSError:
+                pass
 
     executable = shutil.which("espeak-ng")
     if not executable:
