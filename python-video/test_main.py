@@ -146,7 +146,7 @@ def test_render_job_cleans_intermediate_files_after_success(monkeypatch, tmp_pat
         Path(command[-1]).write_bytes(b"video")
 
     monkeypatch.setattr(main.subprocess, "run", fake_ffmpeg)
-    main.render_job("success-job", "A city at sunrise", "9:16", 4, [])
+    main.render_job("success-job", "A city at sunrise", "9:16", 4, [], "off")
 
     assert (output_dir / "success-job.mp4").read_bytes() == b"video"
     assert not (data_dir / "success-job").exists()
