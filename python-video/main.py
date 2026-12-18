@@ -337,7 +337,7 @@ async def create_job(
     background_tasks: BackgroundTasks,
     prompt: str = Form(..., max_length=MAX_PROMPT_CHARS),
     aspect_ratio: Literal["9:16", "16:9", "1:1"] = Form("9:16"),
-    duration_seconds: int = Form(12, ge=4, le=30),
+    duration_seconds: int = Form(12, ge=4, le=300),
     voice_language: Literal["auto", "en", "te", "off"] = Form("auto"),
     images: list[UploadFile] = File(default=[]),
     x_video_access_token: str | None = Header(default=None),
