@@ -191,7 +191,7 @@ def select_tts_voice(text: str, requested: str = "auto") -> str | None:
     configured = os.getenv("LOCAL_VIDEO_TTS_VOICE", "").strip()
     if configured:
         return configured
-    return "te" if any("\\u0c00" <= char <= "\\u0c7f" for char in text) else "en"
+    return "te" if any("\u0c00" <= char <= "\u0c7f" for char in text) else "en"
 
 
 def make_voiceover(text: str, output: Path, voice_choice: str = "auto") -> Path | None:
