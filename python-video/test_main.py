@@ -233,7 +233,7 @@ def test_jobs_reject_duration_outside_supported_range(monkeypatch):
     monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
     response = client.post(
         "/api/local-video/jobs",
-        data={"prompt": "Duration validation test", "duration_seconds": "31"},
+        data={"prompt": "Duration validation test", "duration_seconds": "301"},
         headers={"X-Video-Access-Token": "test-secret"},
     )
     assert response.status_code == 422
@@ -372,3 +372,28 @@ def test_neural_tts_voice_selects_telugu_and_english():
 def test_neural_tts_voice_can_be_configured(monkeypatch):
     monkeypatch.setenv("LOCAL_VIDEO_NEURAL_TTS_VOICE", "te-IN-MohanNeural")
     assert main.neural_tts_voice("en") == "te-IN-MohanNeural"
+
+
+
+def test_jobs_accept_five_minute_duration(monkeypatch, tmp_path):
+    import threading
+
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    monkeypatch.setattr(main, "DB_PATH", tmp_path / "five-minute.sqlite3")
+    monkeypatch.setattr(main, "JOB_ADMISSION", threading.BoundedSemaphore(2))
+    monkeypatch.setattr(main, "render_job", lambda *args: None)
+    main.init_db()
+
+    response = client.post(
+        "/api/local-video/jobs",
+        data={"prompt": "A five minute video", "duration_seconds": "300", "voice_language": "off"},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 202
+    job_id = response.json()["job_id"]
+    status = client.get(
+        f"/api/local-video/jobs/{job_id}",
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert status.status_code == 200
+    assert status.json()["duration_seconds"] == 300
