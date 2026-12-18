@@ -1,14 +1,14 @@
 # Local Python Video Renderer
 
-This is an optional, self-contained Python service for the My AI Assistant Dashboard. It creates MP4 motion videos locally from uploaded still images and/or cinematic title cards. It uses Pillow for frame artwork, FFmpeg for encoding, and eSpeak NG for optional offline narration. It does **not** call Runway, BigModel, or any paid AI API.
+This is an optional, self-contained Python service for the My AI Assistant Dashboard. It creates MP4 motion videos locally from uploaded still images and/or cinematic title cards. It uses Pillow for frame artwork, FFmpeg for encoding, and Edge neural TTS for online narration, with eSpeak NG as an offline fallback. It does **not** call Runway, BigModel, or any paid AI API.
 
 ## Important limitation
 
-A prompt by itself cannot produce photorealistic AI-generated footage with these libraries. Prompt-only mode creates animated, designed title-card scenes. Upload up to 8 images to create a motion slideshow with captions. The renderer adds offline narration from the prompt (Telugu text selects the Telugu eSpeak NG voice; other text defaults to English). Narration is best-effort and is omitted if the voice binary or selected voice is unavailable. This is a local renderer/editor, not a text-to-video diffusion model.
+A prompt by itself cannot produce photorealistic AI-generated footage with these libraries. Prompt-only mode creates animated, designed title-card scenes. Upload up to 8 images to create a motion slideshow with captions. The renderer first attempts natural-sounding online neural narration through the `edge-tts` package (Telugu: Shruti Neural; English: Aria Neural). This requires outbound internet access and uses Microsoft's Edge Read Aloud service without an API key. If that service is unavailable, the renderer falls back to local eSpeak NG, which sounds more synthetic. Set `LOCAL_VIDEO_NEURAL_TTS_VOICE` to override the neural voice, `LOCAL_VIDEO_NEURAL_TTS_RATE` to adjust pace (default `-5%`), and `LOCAL_VIDEO_NEURAL_TTS_PITCH` to adjust pitch (default `+0Hz`). No paid API is configured. This is a local renderer/editor, not a text-to-video diffusion model.
 
 ## Run locally
 
-Requirements: Python 3.11+, FFmpeg, and (for voiceover) eSpeak NG installed and available on PATH. For Telugu title cards, install Noto Sans Telugu fonts.
+Requirements: Python 3.11+, FFmpeg, internet access for neural voiceover, and (optional fallback) eSpeak NG installed and available on PATH. For Telugu title cards, install Noto Sans Telugu fonts.
 
 ```bash
 cd python-video
