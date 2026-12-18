@@ -4,6 +4,7 @@ import os
 import re
 import sqlite3
 import subprocess
+import shutil
 import threading
 import uuid
 from datetime import datetime, timezone
@@ -185,12 +186,14 @@ def build_scene_captions(prompt: str, image_count: int) -> list[str]:
 def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str]):
     work_dir = DATA_DIR / job_id
     RENDER_LIMIT.acquire()
+    output = OUTPUT_DIR / f"{job_id}.mp4"
+    succeeded = False
     try:
         work_dir.mkdir(parents=True, exist_ok=True)
         update_job(job_id, status="processing", progress=5, error=None)
         size = WIDTH_HEIGHT[ratio]
         scenes = max(1, len(source_files))
-        captions = [part.strip() for part in re.split(r"[\n.!?]+", prompt) if part.strip()]
+        captions = build_scene_captions(prompt, len(source_files))
         scene_files = []
         for i in range(scenes):
             scene_path = work_dir / f"scene_{i:02d}.jpg"
@@ -219,15 +222,18 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
 
         concat_file = work_dir / "concat.txt"
         concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in segment_paths), encoding="utf-8")
-        output = OUTPUT_DIR / f"{job_id}.mp4"
         subprocess.run([
             "ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0",
             "-i", str(concat_file), "-c", "copy", "-movflags", "+faststart", str(output)
         ], check=True, capture_output=True, text=True, timeout=180)
         update_job(job_id, status="succeeded", progress=100, output_file=str(output), error=None)
-    except Exception as exc:
-        update_job(job_id, status="failed", error=(str(exc) or "Video rendering failed")[:1000], progress=100)
+        succeeded = True
+    except Exception:
+        update_job(job_id, status="failed", error="Video rendering failed. Please try again.", progress=100)
     finally:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        if not succeeded:
+            output.unlink(missing_ok=True)
         for filename in source_files:
             try:
                 Path(filename).unlink(missing_ok=True)
