@@ -52,7 +52,7 @@ jobs:
           cache: pip
           cache-dependency-path: python-video/requirements.txt
       - name: Install FFmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg espeak-ng
       - name: Install dependencies
         run: pip install -r requirements.txt pytest httpx
       - name: Run renderer tests
