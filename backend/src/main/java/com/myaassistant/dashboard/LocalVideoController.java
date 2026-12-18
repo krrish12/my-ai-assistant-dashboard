@@ -14,6 +14,8 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -86,7 +88,7 @@ public class LocalVideoController {
       @PathVariable String jobId) {
     authorize(suppliedToken);
     requirePythonConfig();
-    return http.get().uri(pythonServiceUrl + "/api/local-video/jobs/{id}", jobId)
+    return http.get().uri(pythonServiceBaseUrl() + "/api/local-video/jobs/{id}", jobId)
         .header("X-Video-Access-Token", pythonAccessToken).retrieve().body(Map.class);
   }
 
@@ -102,6 +104,29 @@ public class LocalVideoController {
         .contentType(MediaType.parseMediaType("video/mp4"))
         .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + jobId + ".mp4\"")
         .body(bytes);
+  }
+
+  String pythonServiceBaseUrl() {
+    return pythonServiceUrl == null ? "" : pythonServiceUrl.trim().replaceAll("/+$", "");
+  }
+
+  @ExceptionHandler(RestClientResponseException.class)
+  public ResponseEntity<Map<String, String>> handlePythonResponseError(RestClientResponseException error) {
+    HttpStatus status = error.getStatusCode().is4xxClientError()
+        ? HttpStatus.valueOf(error.getStatusCode().value())
+        : HttpStatus.BAD_GATEWAY;
+    String detail = status == HttpStatus.TOO_MANY_REQUESTS
+        ? "The local renderer is busy. Please try again shortly."
+        : status.is4xxClientError()
+            ? "The local renderer rejected the request (HTTP " + status.value() + ")."
+            : "The local video service returned an error.";
+    return ResponseEntity.status(status).body(Map.of("detail", detail));
+  }
+
+  @ExceptionHandler(ResourceAccessException.class)
+  public ResponseEntity<Map<String, String>> handlePythonConnectionError(ResourceAccessException error) {
+    return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
+        .body(Map.of("detail", "The local video service is unreachable or timed out."));
   }
 
   private void authorize(String suppliedToken) {
