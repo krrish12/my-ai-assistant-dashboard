@@ -49,6 +49,7 @@ public class LocalVideoController {
       @RequestParam String prompt,
       @RequestParam(defaultValue = "9:16") String aspectRatio,
       @RequestParam(defaultValue = "12") int durationSeconds,
+      @RequestParam(defaultValue = "auto") String voiceLanguage,
       @RequestParam(required = false) List<MultipartFile> images) {
     authorize(suppliedToken);
     requirePythonConfig();
@@ -56,6 +57,10 @@ public class LocalVideoController {
     body.part("prompt", prompt);
     body.part("aspect_ratio", aspectRatio);
     body.part("duration_seconds", String.valueOf(durationSeconds));
+    if (!List.of("auto", "en", "te", "off").contains(voiceLanguage)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose auto, English, Telugu, or no narration.");
+    }
+    body.part("voice_language", voiceLanguage);
     if (images != null) {
       if (images.size() > 8) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Upload at most 8 images.");
       for (MultipartFile image : images) {
