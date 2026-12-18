@@ -3,20 +3,6 @@ import { Film, ImagePlus, LoaderCircle, Download, ArrowLeft, WandSparkles, Volum
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://my-ai-assistant-api-7tq2.onrender.com';
 
-function buildTeluguVideoPrompt(topic) {
-  const idea = topic.trim();
-  return [
-    `వీడియో అంశం: ${idea}`,
-    'ఈ అంశంపై ఆకర్షణీయమైన, సినిమాటిక్ శైలిలో వీడియో రూపొందించండి.',
-    'ప్రారంభ దృశ్యం: అంశాన్ని పరిచయం చేసే వైడ్ ఎస్టాబ్లిషింగ్ షాట్, మృదువైన కెమెరా కదలిక.',
-    'మధ్య దృశ్యాలు: ప్రధాన అంశాన్ని స్పష్టంగా చూపించే మూడు వరుస దృశ్యాలు, సహజమైన కదలికలు, వివరమైన నేపథ్యం.',
-    'ముగింపు దృశ్యం: గుర్తుండిపోయే సినిమాటిక్ ఫ్రేమ్‌తో ముగించండి.',
-    'విజువల్ శైలి: రియలిస్టిక్ లైటింగ్, సమతుల్య రంగులు, సాఫ్ట్ డెప్త్ ఆఫ్ ఫీల్డ్, స్మూత్ ట్రాన్సిషన్స్.',
-    'కెమెరా: స్లో డాలీ, పాన్ మరియు అవసరమైన క్లోజ్-అప్ షాట్లు.',
-    'వీడియోలో అనవసరమైన టెక్స్ట్, లోగోలు లేదా వాటర్‌మార్క్‌లు చూపించవద్దు.'
-  ].join('\n');
-}
-
 export default function LocalVideoGenerator({ onBack }) {
   const [topic, setTopic] = useState('');
   const [prompt, setPrompt] = useState('');
@@ -28,6 +14,7 @@ export default function LocalVideoGenerator({ onBack }) {
   const [job, setJob] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [promptBusy, setPromptBusy] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [pollAttempt, setPollAttempt] = useState(0);
 
@@ -56,12 +43,30 @@ export default function LocalVideoGenerator({ onBack }) {
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [job, token, pollAttempt]);
 
-  function generatePrompt() {
+  async function generatePrompt() {
     setError('');
     if (!topic.trim()) { setError('ముందుగా వీడియో అంశాన్ని నమోదు చేయండి.'); return; }
-    const generated = buildTeluguVideoPrompt(topic);
-    setPrompt(generated);
-    setVoiceLanguage('te');
+    if (!token.trim()) { setError('AI prompt generation కోసం Dashboard Video Access Token నమోదు చేయండి.'); return; }
+    setPromptBusy(true);
+    try {
+      const response = await fetch(`${API_BASE}/api/ai-prompts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Video-Access-Token': token
+        },
+        body: JSON.stringify({ topic: topic.trim() })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || result.message || 'AI prompt generation failed.');
+      if (!result.prompt || !result.prompt.trim()) throw new Error('AI returned an empty prompt. Please try again.');
+      setPrompt(result.prompt.trim());
+      setVoiceLanguage('te');
+    } catch (e) {
+      setError(e.message || 'Could not generate the AI prompt.');
+    } finally {
+      setPromptBusy(false);
+    }
   }
 
   async function start(event) {
@@ -125,8 +130,8 @@ export default function LocalVideoGenerator({ onBack }) {
     <div className="video-intro"><div className="video-mark"><Film size={22}/></div><div><p className="eyebrow">NO PAID AI API</p><h1>Local Python Video</h1><p className="muted">Create a Telugu video prompt from a topic, narrate it, and render it with motion title cards or your own images.</p></div></div>
     <div className="video-layout">
       <form className="panel generator-form" onSubmit={start}>
-        <div className="form-section"><label htmlFor="promptTopic">వీడియో అంశం / Video topic</label><textarea id="promptTopic" rows="2" maxLength="300" value={topic} onChange={e => setTopic(e.target.value)} placeholder="ఉదా: హైదరాబాద్ నగర అందాలు, అంతరిక్ష ప్రయాణం, ప్రకృతి దృశ్యాలు"/><button className="generate-button" type="button" onClick={generatePrompt}><WandSparkles size={16}/> Generate Telugu video prompt</button><small>Free template-based generation. It creates a structured Telugu prompt; it does not call an external AI model.</small></div>
-        <div className="form-section"><label htmlFor="localPrompt">Generated video prompt (editable)</label><textarea id="localPrompt" rows="8" maxLength="1200" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Enter a topic above and select Generate Telugu video prompt." required/><small>{prompt.length}/1200 · This same prompt is sent to the renderer and used for narration.</small></div>
+        <div className="form-section"><label htmlFor="promptTopic">వీడియో అంశం / Video topic</label><textarea id="promptTopic" rows="2" maxLength="300" value={topic} onChange={e => setTopic(e.target.value)} placeholder="ఉదా: హైదరాబాద్ నగర అందాలు, అంతరిక్ష ప్రయాణం, ప్రకృతి దృశ్యాలు"/><button className="generate-button" type="button" onClick={generatePrompt} disabled={promptBusy || busy}>{promptBusy ? <><LoaderCircle className="spin" size={16}/> Generating with AI…</> : <><WandSparkles size={16}/> Generate AI Telugu video prompt</>}</button><small>Gemini AI creates a topic-specific Telugu cinematic prompt. Free-tier quota applies; generation needs GEMINI_API_KEY on the backend.</small></div>
+        <div className="form-section"><label htmlFor="localPrompt">Generated video prompt (editable)</label><textarea id="localPrompt" rows="8" maxLength="1200" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Enter a topic above and generate your AI Telugu video prompt." required/><small>{prompt.length}/1200 · This same prompt is sent to the renderer and used for narration.</small></div>
         <div className="form-section"><label htmlFor="localImages">Optional images (up to 8)</label><input id="localImages" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setImages(Array.from(e.target.files || []).slice(0, 8))}/><small><ImagePlus size={12} style={{display:'inline',verticalAlign:'middle'}}/> JPEG, PNG or WebP · 12 MB maximum per image. Without images, designed title cards are rendered.</small>{images.length > 0 && <small>{images.length} image(s) selected</small>}</div>
         <div className="settings-row">
           <div className="form-section"><label htmlFor="localRatio">Aspect ratio</label><select id="localRatio" value={ratio} onChange={e => setRatio(e.target.value)}><option value="9:16">9:16 · Shorts</option><option value="16:9">16:9 · Landscape</option><option value="1:1">1:1 · Square</option></select></div>
@@ -136,7 +141,7 @@ export default function LocalVideoGenerator({ onBack }) {
         <div className="form-section token-section"><label htmlFor="localToken">Dashboard Video Access Token</label><input id="localToken" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} placeholder="Same token used by the existing Video Generator"/></div>
         {error && <div className="error-box" role="alert">{error}</div>}
         <button className="generate-button" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={17}/> Queueing…</> : <><Film size={17}/> Create local video</>}</button>
-        <p className="cost-note">Prompt generation is a free local template, not a full AI language model. This renderer uses Pillow and FFmpeg, not a generative video model. Prompt-only mode makes animated title cards; uploaded images become a motion slideshow. No paid API is called.</p>
+        <p className="cost-note">AI prompt generation uses Gemini when configured and may be subject to free-tier limits. The video renderer itself uses Pillow and FFmpeg, not a generative video model. Prompt-only mode makes animated title cards; uploaded images become a motion slideshow. No paid API is called.</p>
       </form>
       <aside className="panel job-panel">
         <div className="panel-head"><div><h2>Local job status</h2><p className="muted">Asynchronous rendering progress</p></div><span className="tag">LOCAL RENDER</span></div>
