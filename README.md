@@ -26,3 +26,38 @@ The Vite dev server proxies `/api` to `http://localhost:8080`.
 The numbers shown initially are the latest analytics snapshot previously retrieved for `@krrish8312`, not a live refresh. This starter does not yet authenticate with Google or fetch fresh YouTube Analytics data. OAuth consent, token encryption/storage, channel authorization, YouTube Analytics API integration, and deployment environment variables must be implemented before calling the dashboard live.
 
 Never put Google client secrets, refresh tokens, or vidIQ credentials in frontend code or commit them to Git.
+
+## AI Video Generator
+
+The dashboard includes an asynchronous video studio with two providers:
+
+- **Runway**: native text-to-video and image-to-video task endpoints.
+- **BigModel.io**: image-to-video through its video task API. For text-only prompts, the backend first creates a starter frame with the configured BigModel image model, then starts the video task.
+
+### Render environment variables
+
+Configure these on the **my-ai-assistant-api** service in Render. Never commit provider keys or paste them into the frontend.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `RUNWAY_API_KEY` | For Runway | Runway developer API key |
+| `BIGMODEL_API_KEY` | For BigModel | BigModel.io API key |
+| `BIGMODEL_IMAGE_MODEL` | For BigModel text-to-video | An image model ID available to your BigModel account (see `GET https://bigmodel.io/v1/models?type=image`) |
+| `VIDEO_API_ACCESS_TOKEN` | Yes | Private shared token used by the dashboard to authorize video-job requests |
+| `RUNWAY_VIDEO_MODEL` | Optional | Defaults to `seedance2_5` |
+| `BIGMODEL_VIDEO_MODEL` | Optional | Defaults to `seedance-2.5` |
+
+After setting the variables, open **Video Generator** in the dashboard and enter only the `VIDEO_API_ACCESS_TOKEN`. Provider API keys remain on the backend. The access token is held in the current browser session.
+
+### Job API
+
+- `POST /api/videos` starts a job and returns an application job ID immediately.
+- `GET /api/videos/{jobId}` retrieves provider status and the video URL after success.
+- Both endpoints require the `X-Video-Access-Token` header.
+- Accepted request fields: `provider` (`runway` or `bigmodel`), `mode` (`text` or `image`), `prompt`, optional `imageUrl`, `durationSeconds`, and `aspectRatio`.
+
+Provider generation consumes provider credits or prepaid balance. The app does not start a generation until the user clicks **Generate video**. BigModel's text mode creates a first-frame image before the video, so it may use image-generation credits as well.
+
+### Operational notes
+
+The provider generation itself is asynchronous and the dashboard polls the provider task. BigModel's prompt-only first-frame preparation is handled by a short-lived in-process task; if the API service restarts before the provider video task is created, that preparation job is lost. Once a provider task ID is returned, the app polls the provider directly. Provider result URLs can expire, so download successful videos promptly. This initial version does not permanently store generated videos or provide a durable job history.
