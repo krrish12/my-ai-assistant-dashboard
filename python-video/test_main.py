@@ -296,3 +296,14 @@ def test_tts_voice_can_be_configured(monkeypatch):
 def test_voiceover_is_optional_when_espeak_is_unavailable(monkeypatch, tmp_path):
     monkeypatch.setattr(main.shutil, "which", lambda _: None)
     assert main.make_voiceover("Hyderabad at sunrise", tmp_path / "voice.wav") is None
+
+
+def test_tts_voice_can_be_selected_or_disabled():
+    assert main.select_tts_voice("English text", "te") == "te"
+    assert main.select_tts_voice("తెలుగు", "en") == "en"
+    assert main.select_tts_voice("English text", "off") is None
+
+
+def test_make_voiceover_skips_when_voiceover_disabled(monkeypatch, tmp_path):
+    monkeypatch.setattr(main.shutil, "which", lambda _: "espeak-ng")
+    assert main.make_voiceover("Hyderabad at sunrise", tmp_path / "voice.wav", "off") is None
