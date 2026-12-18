@@ -22,6 +22,10 @@ DB_PATH = DATA_DIR / "jobs.sqlite3"
 MAX_UPLOAD_BYTES = int(os.getenv("LOCAL_VIDEO_MAX_UPLOAD_BYTES", "12582912"))
 MAX_IMAGES = 8
 MAX_PROMPT_CHARS = 1200
+MAX_RENDER_CONCURRENCY = max(1, min(int(os.getenv("LOCAL_VIDEO_MAX_CONCURRENCY", "1")), 4))
+MAX_PENDING_RENDER_JOBS = max(0, min(int(os.getenv("LOCAL_VIDEO_MAX_PENDING_JOBS", "2")), 10))
+JOB_ADMISSION = threading.BoundedSemaphore(MAX_RENDER_CONCURRENCY + MAX_PENDING_RENDER_JOBS)
+RENDER_LIMIT = threading.BoundedSemaphore(MAX_RENDER_CONCURRENCY)
 ALLOWED_TYPES = {"image/jpeg", "image/png", "image/webp"}
 WIDTH_HEIGHT = {"9:16": (720, 1280), "16:9": (1280, 720), "1:1": (720, 720)}
 LOCK = threading.Lock()
@@ -167,8 +171,9 @@ def prepare_scene(source: Path, target: Path, size: tuple[int, int], caption: st
 
 def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str]):
     work_dir = DATA_DIR / job_id
-    work_dir.mkdir(parents=True, exist_ok=True)
+    RENDER_LIMIT.acquire()
     try:
+        work_dir.mkdir(parents=True, exist_ok=True)
         update_job(job_id, status="processing", progress=5, error=None)
         size = WIDTH_HEIGHT[ratio]
         scenes = max(1, len(source_files))
@@ -215,6 +220,8 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
                 Path(filename).unlink(missing_ok=True)
             except OSError:
                 pass
+        RENDER_LIMIT.release()
+        JOB_ADMISSION.release()
 
 
 @app.get("/health")
@@ -237,6 +244,8 @@ async def create_job(
         raise HTTPException(status_code=422, detail="Prompt cannot be empty.")
     if len(images) > MAX_IMAGES:
         raise HTTPException(status_code=422, detail=f"Upload at most {MAX_IMAGES} images.")
+    if not JOB_ADMISSION.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="The video renderer is busy. Please try again shortly.")
     job_id = str(uuid.uuid4())
     stored_files = []
     try:
@@ -256,17 +265,17 @@ async def create_job(
                 raise HTTPException(status_code=413, detail="Each image must be non-empty and at most 12 MB.")
             with Image.open(path) as check:
                 check.verify()
+        with db() as conn:
+            conn.execute(
+                "INSERT INTO video_jobs(id,status,prompt,aspect_ratio,duration_seconds,progress,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
+                (job_id, "queued", prompt, aspect_ratio, duration_seconds, 0, now(), now())
+            )
+        background_tasks.add_task(render_job, job_id, prompt, aspect_ratio, duration_seconds, stored_files)
     except Exception:
         for path in stored_files:
             Path(path).unlink(missing_ok=True)
+        JOB_ADMISSION.release()
         raise
-
-    with db() as conn:
-        conn.execute(
-            "INSERT INTO video_jobs(id,status,prompt,aspect_ratio,duration_seconds,progress,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)",
-            (job_id, "queued", prompt, aspect_ratio, duration_seconds, 0, now(), now())
-        )
-    background_tasks.add_task(render_job, job_id, prompt, aspect_ratio, duration_seconds, stored_files)
     return {"job_id": job_id, "status": "queued", "status_url": f"/api/local-video/jobs/{job_id}", "paid_apis_used": False}
 
 

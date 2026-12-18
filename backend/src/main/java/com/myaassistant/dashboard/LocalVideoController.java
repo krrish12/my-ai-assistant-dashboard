@@ -1,7 +1,9 @@
 package com.myaassistant.dashboard;
 
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -10,20 +12,30 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.util.LinkedMultiValueMap;
-import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.client.MultipartBodyBuilder;
 
 @RestController
 @RequestMapping("/api/local-videos")
 @CrossOrigin(origins = {"http://localhost:5173", "https://my-ai-assistant-dashboard-7tq2.onrender.com"})
 public class LocalVideoController {
-  private final RestClient http = RestClient.create();
+  private final RestClient http = RestClient.builder()
+      .requestFactory(requestFactory())
+      .build();
+
+  private static JdkClientHttpRequestFactory requestFactory() {
+    HttpClient client = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .build();
+    JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
+    factory.setReadTimeout(Duration.ofSeconds(120));
+    return factory;
+  }
 
   @Value("${PYTHON_VIDEO_SERVICE_URL:}") private String pythonServiceUrl;
   @Value("${LOCAL_VIDEO_ACCESS_TOKEN:}") private String pythonAccessToken;
