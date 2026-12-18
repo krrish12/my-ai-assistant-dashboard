@@ -41,3 +41,41 @@ def test_supported_aspect_ratios_have_dimensions():
     assert main.WIDTH_HEIGHT["9:16"] == (720, 1280)
     assert main.WIDTH_HEIGHT["16:9"] == (1280, 720)
     assert main.WIDTH_HEIGHT["1:1"] == (720, 720)
+
+
+from fastapi.testclient import TestClient
+
+client = TestClient(main.app)
+
+
+def test_health_endpoint_is_public():
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["paid_apis_used"] is False
+
+
+def test_jobs_require_server_token_when_not_configured(monkeypatch):
+    monkeypatch.delenv("LOCAL_VIDEO_ACCESS_TOKEN", raising=False)
+    response = client.post("/api/local-video/jobs", data={"prompt": "Test video"})
+    assert response.status_code == 503
+
+
+def test_jobs_reject_invalid_token(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    response = client.post(
+        "/api/local-video/jobs",
+        data={"prompt": "Test video"},
+        headers={"X-Video-Access-Token": "wrong-secret"},
+    )
+    assert response.status_code == 401
+
+
+def test_jobs_reject_unsupported_image_type(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    response = client.post(
+        "/api/local-video/jobs",
+        data={"prompt": "Test video"},
+        files={"images": ("notes.txt", b"not an image", "text/plain")},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 415

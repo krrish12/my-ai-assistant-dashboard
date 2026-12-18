@@ -25,6 +25,6 @@ jobs:
           cache: pip
           cache-dependency-path: python-video/requirements.txt
       - name: Install dependencies
-        run: pip install -r requirements.txt pytest
+        run: pip install -r requirements.txt pytest httpx
       - name: Run renderer tests
         run: pytest -q
