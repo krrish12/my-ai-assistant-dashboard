@@ -35,7 +35,7 @@ public class LocalVideoController {
         .connectTimeout(Duration.ofSeconds(10))
         .build();
     JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
-    factory.setReadTimeout(Duration.ofSeconds(120));
+    factory.setReadTimeout(Duration.ofSeconds(270));
     return factory;
   }
 
@@ -85,6 +85,27 @@ public class LocalVideoController {
         .contentType(MediaType.MULTIPART_FORM_DATA)
         .body(body.build()).retrieve().body(Map.class);
     return ResponseEntity.accepted().body(result);
+  }
+
+  @PostMapping(path = "/ai-video/generate", consumes = MediaType.APPLICATION_JSON_VALUE)
+  public ResponseEntity<byte[]> generateAiVideo(
+      @RequestHeader(value = "X-Video-Access-Token", required = false) String suppliedToken,
+      @RequestBody Map<String, Object> request) {
+    authorize(suppliedToken);
+    requirePythonConfig();
+    Object prompt = request.get("prompt");
+    if (!(prompt instanceof String text) || text.trim().length() < 5 || text.length() > 1200) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a video prompt between 5 and 1200 characters.");
+    }
+    byte[] bytes = http.post().uri(pythonServiceBaseUrl() + "/api/ai-video/generate")
+        .header("X-Video-Access-Token", pythonAccessToken)
+        .contentType(MediaType.APPLICATION_JSON)
+        .body(request).retrieve().body(byte[].class);
+    return ResponseEntity.ok()
+        .contentType(MediaType.parseMediaType("video/mp4"))
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\\"ai-generated-scene.mp4\\"")
+        .header(HttpHeaders.CACHE_CONTROL, "no-store")
+        .body(bytes);
   }
 
   @GetMapping("/{jobId}")
