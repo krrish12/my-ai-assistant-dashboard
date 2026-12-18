@@ -1,0 +1,52 @@
+# Local Python Video Renderer
+
+This is an optional, self-contained Python service for the My AI Assistant Dashboard. It creates MP4 motion videos locally from uploaded still images and/or cinematic title cards. It uses Pillow for frame artwork and FFmpeg for encoding. It does **not** call Runway, BigModel, or any paid AI API.
+
+## Important limitation
+
+A prompt by itself cannot produce photorealistic AI-generated footage with these libraries. Prompt-only mode creates animated, designed title-card scenes. Upload up to 8 images to create a motion slideshow with captions. This is a local renderer/editor, not a text-to-video diffusion model.
+
+## Run locally
+
+Requirements: Python 3.11+, FFmpeg installed and available on PATH.
+
+```bash
+cd python-video
+python -m venv .venv
+# Windows: .venv\\Scripts\\activate
+# macOS/Linux:
+source .venv/bin/activate
+pip install -r requirements.txt
+export LOCAL_VIDEO_ACCESS_TOKEN="set-a-long-random-local-secret"
+uvicorn main:app --host 127.0.0.1 --port 8001
+```
+
+The service stores job metadata, uploads and MP4 files under `python-video/data/`. Keep that directory on a persistent disk in production. Do not commit it.
+
+## API
+
+All endpoints except `GET /health` require `X-Video-Access-Token`. Configure `LOCAL_VIDEO_ACCESS_TOKEN` only in the server environment; never put it in frontend source.
+
+- `POST /api/local-video/jobs` — multipart form: `prompt`, optional `aspect_ratio` (9:16, 16:9, 1:1), `duration_seconds` (4–30), and optional repeated `images` file fields (JPEG/PNG/WebP, max 8 images, max 12 MB each). Returns HTTP 202 and a job ID.
+- `GET /api/local-video/jobs/{job_id}` — queued/processing/succeeded/failed status and progress.
+- `GET /api/local-video/jobs/{job_id}/download` — authenticated MP4 download.
+- `GET /health` — service health.
+
+Example:
+
+```bash
+curl -X POST http://127.0.0.1:8001/api/local-video/jobs \
+  -H "X-Video-Access-Token: $LOCAL_VIDEO_ACCESS_TOKEN" \
+  -F "prompt=Hyderabad skyline at sunrise. Charminar heritage. HITEC City at dusk." \
+  -F "aspect_ratio=9:16" -F "duration_seconds=12"
+```
+
+## Dashboard integration
+
+Keep the existing Spring Boot routes and features intact. Add a server-to-server adapter in Spring Boot that forwards the authenticated dashboard request to this service, stores/returns the Python job ID, and proxies status/download responses. Spring Boot should read `PYTHON_VIDEO_SERVICE_URL` and `LOCAL_VIDEO_ACCESS_TOKEN` from Render environment variables; do not expose the token to React. Set the service URL to the Python service's private/internal URL when both services are in the same hosting network.
+
+The renderer uses FastAPI BackgroundTasks and SQLite for this starter implementation. For multi-instance or restart-safe production processing, move jobs to a durable queue and use persistent shared storage before scaling horizontally.
+
+## Deployment and cost
+
+No deployment or paid service is started by this change. Local execution is free apart from the user's device electricity/storage/network. Hosting this service may incur charges depending on the host and plan; obtain approval before deploying or upgrading. A free instance may not provide persistent storage or enough CPU for video rendering.
