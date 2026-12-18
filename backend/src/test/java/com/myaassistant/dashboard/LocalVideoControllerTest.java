@@ -6,6 +6,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -22,7 +23,6 @@ class LocalVideoControllerTest {
     @Test
     void rejectsRequestsWhenDashboardTokenIsNotConfigured() throws Exception {
         ReflectionTestUtils.setField(controller, "dashboardAccessToken", "");
-
         mockMvc.perform(get("/api/local-videos/job-123"))
                 .andExpect(status().isServiceUnavailable());
     }
@@ -30,7 +30,6 @@ class LocalVideoControllerTest {
     @Test
     void rejectsInvalidDashboardToken() throws Exception {
         ReflectionTestUtils.setField(controller, "dashboardAccessToken", "expected-secret");
-
         mockMvc.perform(get("/api/local-videos/job-123")
                         .header("X-Video-Access-Token", "wrong-secret"))
                 .andExpect(status().isUnauthorized());
@@ -41,17 +40,15 @@ class LocalVideoControllerTest {
         ReflectionTestUtils.setField(controller, "dashboardAccessToken", "expected-secret");
         ReflectionTestUtils.setField(controller, "pythonServiceUrl", "");
         ReflectionTestUtils.setField(controller, "pythonAccessToken", "");
-
         mockMvc.perform(get("/api/local-videos/job-123")
                         .header("X-Video-Access-Token", "expected-secret"))
                 .andExpect(status().isServiceUnavailable());
     }
-}
-
 
     @Test
     void normalizesTrailingSlashesFromPythonServiceUrl() {
         ReflectionTestUtils.setField(controller, "pythonServiceUrl", " https://renderer.example/ ");
         String normalized = ReflectionTestUtils.invokeMethod(controller, "pythonServiceBaseUrl");
-        org.junit.jupiter.api.Assertions.assertEquals("https://renderer.example", normalized);
+        assertEquals("https://renderer.example", normalized);
     }
+}
