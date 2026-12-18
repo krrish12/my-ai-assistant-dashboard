@@ -171,10 +171,10 @@ def prepare_scene(source: Path, target: Path, size: tuple[int, int], caption: st
 
 def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files: list[str]):
     work_dir = DATA_DIR / job_id
+    RENDER_LIMIT.acquire()
     try:
-        with RENDER_LIMIT:
-            work_dir.mkdir(parents=True, exist_ok=True)
-            update_job(job_id, status="processing", progress=5, error=None)
+        work_dir.mkdir(parents=True, exist_ok=True)
+        update_job(job_id, status="processing", progress=5, error=None)
         size = WIDTH_HEIGHT[ratio]
         scenes = max(1, len(source_files))
         captions = [part.strip() for part in re.split(r"[\n.!?]+", prompt) if part.strip()]
@@ -220,6 +220,7 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
                 Path(filename).unlink(missing_ok=True)
             except OSError:
                 pass
+        RENDER_LIMIT.release()
         JOB_ADMISSION.release()
 
 
