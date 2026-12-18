@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import LocalVideoGenerator from './LocalVideoGenerator.jsx';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, Bar } from 'recharts';
 import { Users, Eye, Clock3, TrendingUp, Video, Sparkles, Film, ArrowLeft, LoaderCircle } from 'lucide-react';
 
@@ -112,9 +113,9 @@ export default function App(){
   const dateRange = period.startDate && period.endDate ? `${period.startDate} – ${period.endDate}` : 'Saved analytics period';
   const number = value => Number(value || 0).toLocaleString('en-IN');
   return <main className="shell">
-    <aside className="sidebar"><div className="brand"><div className="brand-icon"><Sparkles size={20}/></div><span>MY AI ASSISTANT</span></div><button className={activeTab==='overview'?'nav active':'nav'} onClick={()=>setActiveTab('overview')}><TrendingUp size={17}/> Overview</button><button className={activeTab==='videos'?'nav active':'nav'} onClick={()=>setActiveTab('videos')}><Film size={17}/> Video Generator</button><div className="nav"><Video size={17}/> Video analytics</div><div className="nav"><Sparkles size={17}/> AI ideas</div><div className="channel"><div className="avatar">K</div><div><b>{channel.title || 'krishna s'}</b><small>{channel.handle || '@krrish8312'}</small></div></div></aside>
+    <aside className="sidebar"><div className="brand"><div className="brand-icon"><Sparkles size={20}/></div><span>MY AI ASSISTANT</span></div><button className={activeTab==='overview'?'nav active':'nav'} onClick={()=>setActiveTab('overview')}><TrendingUp size={17}/> Overview</button><button className={activeTab==='videos'?'nav active':'nav'} onClick={()=>setActiveTab('videos')}><Film size={17}/> Video Generator</button><button className={activeTab==='localVideos'?'nav active':'nav'} onClick={()=>setActiveTab('localVideos')}><Sparkles size={17}/> Local Python Video</button><div className="nav"><Video size={17}/> Video analytics</div><div className="nav"><Sparkles size={17}/> AI ideas</div><div className="channel"><div className="avatar">K</div><div><b>{channel.title || 'krishna s'}</b><small>{channel.handle || '@krrish8312'}</small></div></div></aside>
     <section className="content">
-      {activeTab==='videos' ? <><button className="back-link" onClick={()=>setActiveTab('overview')}><ArrowLeft size={15}/> Back to overview</button><VideoGenerator/></> : <>
+      {activeTab==='localVideos' ? <LocalVideoGenerator onBack={()=>setActiveTab('overview')}/> : activeTab==='videos' ? <><button className="back-link" onClick={()=>setActiveTab('overview')}><ArrowLeft size={15}/> Back to overview</button><VideoGenerator/></> : <>
         <header><div><p className="eyebrow">CREATOR WORKSPACE</p><h1>Channel overview</h1><p className="muted">Your Telugu channel growth at a glance.</p></div><div className="range">{dateRange}<span>▾</span></div></header>
         <div className="notice"><span className="dot"></span><b>{apiState === 'connected' ? 'Backend connected · Saved analytics snapshot' : apiState === 'loading' ? 'Connecting to analytics backend…' : 'Backend unavailable · Showing fallback snapshot'}</b><span> · {snapshot?.liveData ? 'Live YouTube data' : 'Not a live YouTube refresh'}</span></div>
         <div className="metrics">
