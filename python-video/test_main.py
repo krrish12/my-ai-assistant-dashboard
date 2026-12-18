@@ -252,6 +252,7 @@ def test_jobs_reject_blank_prompt(monkeypatch):
 
 def test_real_ffmpeg_render_produces_mp4(monkeypatch, tmp_path):
     import threading
+    monkeypatch.setenv("LOCAL_VIDEO_NEURAL_TTS_ENABLED", "false")
 
     data_dir = tmp_path / "data"
     output_dir = data_dir / "outputs"
@@ -326,7 +327,8 @@ def test_make_voiceover_skips_when_voiceover_disabled(monkeypatch, tmp_path):
     assert main.make_voiceover("Hyderabad at sunrise", tmp_path / "voice.wav", "off") is None
 
 
-def test_telugu_voiceover_is_available_in_renderer_image(tmp_path):
+def test_telugu_voiceover_is_available_in_renderer_image(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCAL_VIDEO_NEURAL_TTS_ENABLED", "false")
     if main.shutil.which("espeak-ng") is None:
         return
     output = main.make_voiceover("హైదరాబాద్ నగరం అందంగా ఉంది", tmp_path / "telugu.wav", "te")
