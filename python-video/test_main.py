@@ -214,3 +214,36 @@ def test_authenticated_job_submission_returns_queued_job(monkeypatch, tmp_path):
     assert status.json()["status"] == "queued"
     assert status.json()["aspect_ratio"] == "16:9"
     assert status.json()["duration_seconds"] == 8
+
+
+
+def test_jobs_reject_image_with_invalid_file_contents(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    response = client.post(
+        "/api/local-video/jobs",
+        data={"prompt": "Image validation test"},
+        files={"images": ("fake.jpg", b"this is not an image", "image/jpeg")},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 415
+    assert "not a valid" in response.json()["detail"]
+
+
+def test_jobs_reject_duration_outside_supported_range(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    response = client.post(
+        "/api/local-video/jobs",
+        data={"prompt": "Duration validation test", "duration_seconds": "31"},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 422
+
+
+def test_jobs_reject_blank_prompt(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    response = client.post(
+        "/api/local-video/jobs",
+        data={"prompt": "   "},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 422
