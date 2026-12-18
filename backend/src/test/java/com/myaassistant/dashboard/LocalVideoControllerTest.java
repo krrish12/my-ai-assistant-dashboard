@@ -47,3 +47,11 @@ class LocalVideoControllerTest {
                 .andExpect(status().isServiceUnavailable());
     }
 }
+
+
+    @Test
+    void normalizesTrailingSlashesFromPythonServiceUrl() {
+        ReflectionTestUtils.setField(controller, "pythonServiceUrl", " https://renderer.example/ ");
+        String normalized = ReflectionTestUtils.invokeMethod(controller, "pythonServiceBaseUrl");
+        org.junit.jupiter.api.Assertions.assertEquals("https://renderer.example", normalized);
+    }
