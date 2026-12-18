@@ -247,3 +247,37 @@ def test_jobs_reject_blank_prompt(monkeypatch):
         headers={"X-Video-Access-Token": "test-secret"},
     )
     assert response.status_code == 422
+
+
+
+def test_real_ffmpeg_render_produces_mp4(monkeypatch, tmp_path):
+    import threading
+
+    data_dir = tmp_path / "data"
+    output_dir = data_dir / "outputs"
+    output_dir.mkdir(parents=True)
+    monkeypatch.setattr(main, "DATA_DIR", data_dir)
+    monkeypatch.setattr(main, "OUTPUT_DIR", output_dir)
+    monkeypatch.setattr(main, "DB_PATH", data_dir / "jobs.sqlite3")
+    monkeypatch.setattr(main, "WIDTH_HEIGHT", {"9:16": (360, 640)})
+    monkeypatch.setattr(main, "RENDER_LIMIT", threading.BoundedSemaphore(1))
+    admission = threading.BoundedSemaphore(1)
+    admission.acquire()
+    monkeypatch.setattr(main, "JOB_ADMISSION", admission)
+    main.init_db()
+
+    job_id = "ffmpeg-integration-test"
+    with main.db() as conn:
+        conn.execute(
+            "INSERT INTO video_jobs(id,status,prompt,aspect_ratio,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+            (job_id, "queued", "A calm city skyline at sunrise", "9:16", 4, main.now(), main.now()),
+        )
+
+    main.render_job(job_id, "A calm city skyline at sunrise", "9:16", 4, [])
+
+    job = main.get_job(job_id)
+    output = output_dir / f"{job_id}.mp4"
+    assert job["status"] == "succeeded"
+    assert job["progress"] == 100
+    assert output.is_file()
+    assert output.stat().st_size > 1024
