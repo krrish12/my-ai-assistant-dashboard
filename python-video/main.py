@@ -92,7 +92,7 @@ def get_job(job_id: str):
 
 
 def find_font(size: int, text: str = ""):
-    is_telugu = any("\\u0c00" <= char <= "\\u0c7f" for char in text)
+    is_telugu = any("\u0c00" <= char <= "\u0c7f" for char in text)
     candidates = []
     if is_telugu:
         candidates.extend([
@@ -127,12 +127,10 @@ def wrap_text(draw, text: str, font, max_width: int):
 
 def make_title_card(text: str, output: Path, size: tuple[int, int], index: int):
     width, height = size
-    image = Image.new("RGB", size)
-    pixels = image.load()
-    for y in range(height):
-        for x in range(width):
-            t = (x / max(1, width - 1) * 0.45) + (y / max(1, height - 1) * 0.55)
-            pixels[x, y] = (int(8 + 12 * t), int(18 + 28 * t), int(42 + 75 * t))
+    # Build the background with Pillow's native gradient rather than a
+    # per-pixel Python loop; this keeps CPU use practical on small machines.
+    gradient = Image.linear_gradient("L").resize(size)
+    image = ImageOps.colorize(gradient, black=(8, 18, 42), white=(20, 46, 117))
     draw = ImageDraw.Draw(image, "RGBA")
     draw.ellipse((int(width*.65), int(height*.12), int(width*1.15), int(height*.62)), fill=(36, 105, 190, 55))
     draw.rounded_rectangle((int(width*.07), int(height*.30), int(width*.93), int(height*.72)), radius=28, fill=(4, 10, 24, 155), outline=(125, 180, 255, 100), width=2)
