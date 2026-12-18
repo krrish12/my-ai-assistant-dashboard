@@ -13,6 +13,7 @@ export default function LocalVideoGenerator({ onBack }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const [pollAttempt, setPollAttempt] = useState(0);
 
   useEffect(() => {
     if (token) window.sessionStorage.setItem('videoAccessToken', token);
@@ -29,10 +30,15 @@ export default function LocalVideoGenerator({ onBack }) {
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail || data.message || 'Could not refresh local video status.');
         if (!cancelled) { setJob({ ...data, job_id: data.id || job.job_id }); setError(''); }
-      } catch (e) { if (!cancelled) setError(e.message); }
+      } catch (e) {
+        if (!cancelled) {
+          setError(e.message);
+          setPollAttempt(value => value + 1);
+        }
+      }
     }, 3000);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [job, token]);
+  }, [job, token, pollAttempt]);
 
   async function start(event) {
     event.preventDefault();
