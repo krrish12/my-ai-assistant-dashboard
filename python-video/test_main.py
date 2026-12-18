@@ -324,3 +324,39 @@ def test_tts_voice_can_be_selected_or_disabled():
 def test_make_voiceover_skips_when_voiceover_disabled(monkeypatch, tmp_path):
     monkeypatch.setattr(main.shutil, "which", lambda _: "espeak-ng")
     assert main.make_voiceover("Hyderabad at sunrise", tmp_path / "voice.wav", "off") is None
+
+
+def test_telugu_voiceover_is_available_in_renderer_image(tmp_path):
+    if main.shutil.which("espeak-ng") is None:
+        return
+    output = main.make_voiceover("హైదరాబాద్ నగరం అందంగా ఉంది", tmp_path / "telugu.wav", "te")
+    assert output is not None
+    assert output.stat().st_size > 44
+
+
+def test_requested_voiceover_failure_marks_job_failed(monkeypatch, tmp_path):
+    import threading
+
+    data_dir = tmp_path / "data"
+    output_dir = data_dir / "outputs"
+    output_dir.mkdir(parents=True)
+    monkeypatch.setattr(main, "DATA_DIR", data_dir)
+    monkeypatch.setattr(main, "OUTPUT_DIR", output_dir)
+    monkeypatch.setattr(main, "RENDER_LIMIT", threading.BoundedSemaphore(1))
+    admission = threading.BoundedSemaphore(1)
+    admission.acquire()
+    monkeypatch.setattr(main, "JOB_ADMISSION", admission)
+    monkeypatch.setattr(main, "make_title_card", lambda prompt, target, size, index: target.write_bytes(b"scene"))
+    monkeypatch.setattr(main, "make_voiceover", lambda *args: None)
+    updates = []
+    monkeypatch.setattr(main, "update_job", lambda job_id, **fields: updates.append(fields))
+
+    def fake_ffmpeg(command, **kwargs):
+        Path(command[-1]).write_bytes(b"video")
+
+    monkeypatch.setattr(main.subprocess, "run", fake_ffmpeg)
+    main.render_job("missing-voice-job", "A city at sunrise", "9:16", 4, [], "te")
+
+    failure = next(update for update in updates if update.get("status") == "failed")
+    assert "narration is unavailable" in failure["error"].lower()
+    assert not (output_dir / "missing-voice-job.mp4").exists()
