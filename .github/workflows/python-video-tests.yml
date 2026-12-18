@@ -1,0 +1,30 @@
+name: Python video renderer tests
+
+on:
+  pull_request:
+    paths:
+      - "python-video/**"
+      - ".github/workflows/python-video-tests.yml"
+  push:
+    branches: [main]
+    paths:
+      - "python-video/**"
+      - ".github/workflows/python-video-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python-video
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: python-video/requirements.txt
+      - name: Install dependencies
+        run: pip install -r requirements.txt pytest
+      - name: Run renderer tests
+        run: pytest -q

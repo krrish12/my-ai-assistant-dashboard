@@ -61,3 +61,20 @@ Provider generation consumes provider credits or prepaid balance. The app does n
 ### Operational notes
 
 The provider generation itself is asynchronous and the dashboard polls the provider task. BigModel's prompt-only first-frame preparation is handled by a short-lived in-process task; if the API service restarts before the provider video task is created, that preparation job is lost. Once a provider task ID is returned, the app polls the provider directly. Provider result URLs can expire, so download successful videos promptly. This initial version does not permanently store generated videos or provide a durable job history.
+
+
+### Local Python renderer (no paid generation API)
+
+The separate **Local Python Video** tab connects to the optional `python-video/` FastAPI service through Spring Boot. It does not replace the existing Runway/BigModel generator.
+
+Configure these variables on the Spring Boot backend only:
+
+| Variable | Purpose |
+| --- | --- |
+| `PYTHON_VIDEO_SERVICE_URL` | Base URL of the Python service (for local development, `http://127.0.0.1:8001`) |
+| `LOCAL_VIDEO_ACCESS_TOKEN` | Private server-to-server token; must match the Python service's value |
+| `VIDEO_API_ACCESS_TOKEN` | Existing dashboard access token entered in the browser |
+
+Also set `LOCAL_VIDEO_ACCESS_TOKEN` on the Python service. Never expose it in React or commit it to Git. The browser sends only the existing dashboard token to Spring Boot; Spring Boot adds the private Python token when proxying requests.
+
+The dashboard routes are `POST /api/local-videos`, `GET /api/local-videos/{jobId}`, and `GET /api/local-videos/{jobId}/download`. The Python service must be running and reachable before the Local Python Video tab can create jobs. The feature is not deployed or activated by this code change.
