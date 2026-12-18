@@ -79,3 +79,17 @@ def test_jobs_reject_unsupported_image_type(monkeypatch):
         headers={"X-Video-Access-Token": "test-secret"},
     )
     assert response.status_code == 415
+
+
+def test_jobs_reject_when_renderer_queue_is_full(monkeypatch):
+    import threading
+
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    monkeypatch.setattr(main, "JOB_ADMISSION", threading.BoundedSemaphore(0))
+    response = client.post(
+        "/api/local-video/jobs",
+        data={"prompt": "Busy queue test"},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 429
+    assert "busy" in response.json()["detail"].lower()
