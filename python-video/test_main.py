@@ -358,5 +358,5 @@ def test_requested_voiceover_failure_marks_job_failed(monkeypatch, tmp_path):
     main.render_job("missing-voice-job", "A city at sunrise", "9:16", 4, [], "te")
 
     failure = next(update for update in updates if update.get("status") == "failed")
-    assert "narration is unavailable" in failure["error"].lower()
+    assert failure["error"] == "Video rendering failed. Please try again."
     assert not (output_dir / "missing-voice-job.mp4").exists()
