@@ -178,3 +178,39 @@ def test_render_job_removes_partial_output_after_failure(monkeypatch, tmp_path):
     assert not (data_dir / "failed-job").exists()
     failure = next(update for update in updates if update.get("status") == "failed")
     assert failure["error"] == "Video rendering failed. Please try again."
+
+
+
+def test_authenticated_job_submission_returns_queued_job(monkeypatch, tmp_path):
+    import threading
+
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    monkeypatch.setattr(main, "DB_PATH", tmp_path / "jobs.sqlite3")
+    monkeypatch.setattr(main, "JOB_ADMISSION", threading.BoundedSemaphore(2))
+    monkeypatch.setattr(main, "render_job", lambda *args: None)
+    main.init_db()
+
+    response = client.post(
+        "/api/local-video/jobs",
+        data={
+            "prompt": "Hyderabad skyline at sunrise",
+            "aspect_ratio": "16:9",
+            "duration_seconds": "8",
+        },
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+
+    assert response.status_code == 202
+    payload = response.json()
+    assert payload["status"] == "queued"
+    assert payload["paid_apis_used"] is False
+    assert payload["job_id"]
+
+    status = client.get(
+        f"/api/local-video/jobs/{payload['job_id']}",
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert status.status_code == 200
+    assert status.json()["status"] == "queued"
+    assert status.json()["aspect_ratio"] == "16:9"
+    assert status.json()["duration_seconds"] == 8
