@@ -273,7 +273,7 @@ def test_real_ffmpeg_render_produces_mp4(monkeypatch, tmp_path):
             (job_id, "queued", "A calm city skyline at sunrise", "9:16", 4, main.now(), main.now()),
         )
 
-    main.render_job(job_id, "A calm city skyline at sunrise", "9:16", 4, [])
+    main.render_job(job_id, "A calm city skyline at sunrise", "9:16", 4, [], "en")
 
     job = main.get_job(job_id)
     output = output_dir / f"{job_id}.mp4"
@@ -281,6 +281,23 @@ def test_real_ffmpeg_render_produces_mp4(monkeypatch, tmp_path):
     assert job["progress"] == 100
     assert output.is_file()
     assert output.stat().st_size > 1024
+
+    streams = main.subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,codec_name",
+         "-of", "json", str(output)],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    import json
+    stream_data = json.loads(streams.stdout)["streams"]
+    assert any(item["codec_type"] == "video" for item in stream_data)
+    assert any(item["codec_type"] == "audio" and item["codec_name"] == "aac" for item in stream_data)
+
+    duration_result = main.subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+         "-of", "default=noprint_wrappers=1:nokey=1", str(output)],
+        check=True, capture_output=True, text=True, timeout=30,
+    )
+    assert 3.8 <= float(duration_result.stdout.strip()) <= 4.3
 
 
 def test_tts_voice_auto_selects_telugu_and_english():
