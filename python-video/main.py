@@ -243,12 +243,17 @@ async def create_job(
         for image in images:
             if image.content_type not in ALLOWED_TYPES:
                 raise HTTPException(status_code=415, detail="Only JPEG, PNG and WebP images are accepted.")
-            data = await image.read()
-            if not data or len(data) > MAX_UPLOAD_BYTES:
-                raise HTTPException(status_code=413, detail="Each image must be non-empty and at most 12 MB.")
             path = UPLOAD_DIR / f"{job_id}_{len(stored_files)}.img"
-            path.write_bytes(data)
             stored_files.append(str(path))
+            total_bytes = 0
+            with path.open("wb") as destination:
+                while chunk := await image.read(1024 * 1024):
+                    total_bytes += len(chunk)
+                    if total_bytes > MAX_UPLOAD_BYTES:
+                        raise HTTPException(status_code=413, detail="Each image must be non-empty and at most 12 MB.")
+                    destination.write(chunk)
+            if total_bytes == 0:
+                raise HTTPException(status_code=413, detail="Each image must be non-empty and at most 12 MB.")
             with Image.open(path) as check:
                 check.verify()
     except Exception:
