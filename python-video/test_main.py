@@ -397,3 +397,28 @@ def test_jobs_accept_five_minute_duration(monkeypatch, tmp_path):
     )
     assert status.status_code == 200
     assert status.json()["duration_seconds"] == 300
+
+
+
+def test_ai_video_route_requires_google_cloud_project_before_generation(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    monkeypatch.delenv("GOOGLE_CLOUD_PROJECT", raising=False)
+    monkeypatch.delenv("GCLOUD_PROJECT", raising=False)
+    monkeypatch.delenv("GOOGLE_SERVICE_ACCOUNT_JSON", raising=False)
+    response = client.post(
+        "/api/ai-video/generate",
+        json={"prompt": "A cinematic sunrise over Hyderabad", "aspect_ratio": "9:16", "duration_seconds": 5},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 503
+    assert "GOOGLE_CLOUD_PROJECT" in response.json()["detail"]
+
+
+def test_ai_video_route_rejects_clip_longer_than_model_limit(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_ACCESS_TOKEN", "test-secret")
+    response = client.post(
+        "/api/ai-video/generate",
+        json={"prompt": "A cinematic sunrise over Hyderabad", "aspect_ratio": "9:16", "duration_seconds": 16},
+        headers={"X-Video-Access-Token": "test-secret"},
+    )
+    assert response.status_code == 422
