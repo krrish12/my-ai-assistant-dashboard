@@ -24,7 +24,7 @@ import org.springframework.http.client.MultipartBodyBuilder;
 
 @RestController
 @RequestMapping("/api/local-videos")
-@CrossOrigin(origins = {"http://localhost:5173", "https://my-ai-assistant-dashboard-7tq2.onrender.com"})
+@CrossOrigin(origins = {"http://localhost:5173", "https://my-ai-assistant-dashboard-7tq2.onrender.com", "https://my-ai-assistant-dashboard.onrender.com"})
 public class LocalVideoController {
   private final RestClient http = RestClient.builder()
       .requestFactory(requestFactory())
