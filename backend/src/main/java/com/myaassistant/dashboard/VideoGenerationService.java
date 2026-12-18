@@ -11,8 +11,8 @@ import org.springframework.web.client.RestClientResponseException;
 
 @Service
 public class VideoGenerationService {
-  private static final String RUNWAY_BASE = "https://api.dev.runwayml.com/v1";
-  private static final String BIGMODEL_BASE = "https://bigmodel.io/v1";
+  @Value("${video.runway.base-url:https://api.dev.runwayml.com/v1}") private String runwayBase;
+  @Value("${video.bigmodel.base-url:https://bigmodel.io/v1}") private String bigModelBase;
 
   private final RestClient http = RestClient.create();
   private final ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -58,11 +58,11 @@ public class VideoGenerationService {
     }
     if (jobId.startsWith("rw_")) {
       requireKey(runwayApiKey, "RUNWAY_API_KEY");
-      return normalizeRunway(getJson(RUNWAY_BASE + "/tasks/" + jobId.substring(3), runwayApiKey, true), jobId, "runway");
+      return normalizeRunway(getJson(runwayBase + "/tasks/" + jobId.substring(3), runwayApiKey, true), jobId, "runway");
     }
     if (jobId.startsWith("bm_")) {
       requireKey(bigModelApiKey, "BIGMODEL_API_KEY");
-      return normalizeBigModel(getJson(BIGMODEL_BASE + "/videos/" + jobId.substring(3), bigModelApiKey, false), jobId, "bigmodel");
+      return normalizeBigModel(getJson(bigModelBase + "/videos/" + jobId.substring(3), bigModelApiKey, false), jobId, "bigmodel");
     }
     throw new IllegalArgumentException("Unknown video job ID.");
   }
@@ -141,11 +141,9 @@ public class VideoGenerationService {
   }
 
   private Map<String, Object> mergeProviderResult(JobState state, Map<String, Object> providerJob) {
-    Map<String, Object> normalized = normalizeBigModel(providerJob, state.id, "bigmodel");
-    state.status = stringOr(normalized.get("status"), state.status);
-    state.videoUrl = string(normalized.get("videoUrl"));
-    state.error = string(normalized.get("error"));
-    return state.view();
+    Map<String, Object> normalized = normalizeBigModel(providerJob, "bm_" + state.providerTaskId, "bigmodel");
+    pipelineJobs.remove(state.id);
+    return normalized;
   }
 
   private Map<String, Object> normalizeRunway(Map<String, Object> data, String id, String provider) {
