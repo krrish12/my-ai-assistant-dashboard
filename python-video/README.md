@@ -1,14 +1,14 @@
 # Local Python Video Renderer
 
-This is an optional, self-contained Python service for the My AI Assistant Dashboard. It creates MP4 motion videos locally from uploaded still images and/or cinematic title cards. It uses Pillow for frame artwork and FFmpeg for encoding. It does **not** call Runway, BigModel, or any paid AI API.
+This is an optional, self-contained Python service for the My AI Assistant Dashboard. It creates MP4 motion videos locally from uploaded still images and/or cinematic title cards. It uses Pillow for frame artwork, FFmpeg for encoding, and eSpeak NG for optional offline narration. It does **not** call Runway, BigModel, or any paid AI API.
 
 ## Important limitation
 
-A prompt by itself cannot produce photorealistic AI-generated footage with these libraries. Prompt-only mode creates animated, designed title-card scenes. Upload up to 8 images to create a motion slideshow with captions. This is a local renderer/editor, not a text-to-video diffusion model.
+A prompt by itself cannot produce photorealistic AI-generated footage with these libraries. Prompt-only mode creates animated, designed title-card scenes. Upload up to 8 images to create a motion slideshow with captions. The renderer adds offline narration from the prompt (Telugu text selects the Telugu eSpeak NG voice; other text defaults to English). Narration is best-effort and is omitted if the voice binary or selected voice is unavailable. This is a local renderer/editor, not a text-to-video diffusion model.
 
 ## Run locally
 
-Requirements: Python 3.11+, FFmpeg installed and available on PATH.
+Requirements: Python 3.11+, FFmpeg, and (for voiceover) eSpeak NG installed and available on PATH. For Telugu title cards, install Noto Sans Telugu fonts.
 
 ```bash
 cd python-video
