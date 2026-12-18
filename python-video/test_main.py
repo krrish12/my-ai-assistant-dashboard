@@ -281,3 +281,18 @@ def test_real_ffmpeg_render_produces_mp4(monkeypatch, tmp_path):
     assert job["progress"] == 100
     assert output.is_file()
     assert output.stat().st_size > 1024
+
+
+def test_tts_voice_auto_selects_telugu_and_english():
+    assert main.select_tts_voice("మన హైదరాబాద్") == "te"
+    assert main.select_tts_voice("Hyderabad at sunrise") == "en"
+
+
+def test_tts_voice_can_be_configured(monkeypatch):
+    monkeypatch.setenv("LOCAL_VIDEO_TTS_VOICE", "en-us")
+    assert main.select_tts_voice("మన హైదరాబాద్") == "en-us"
+
+
+def test_voiceover_is_optional_when_espeak_is_unavailable(monkeypatch, tmp_path):
+    monkeypatch.setattr(main.shutil, "which", lambda _: None)
+    assert main.make_voiceover("Hyderabad at sunrise", tmp_path / "voice.wav") is None
