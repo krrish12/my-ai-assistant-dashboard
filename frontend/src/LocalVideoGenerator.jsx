@@ -1,0 +1,116 @@
+import React, { useEffect, useState } from 'react';
+import { Film, ImagePlus, LoaderCircle, Download, ArrowLeft } from 'lucide-react';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || 'https://my-ai-assistant-api-7tq2.onrender.com';
+
+export default function LocalVideoGenerator({ onBack }) {
+  const [prompt, setPrompt] = useState('');
+  const [ratio, setRatio] = useState('9:16');
+  const [duration, setDuration] = useState(12);
+  const [images, setImages] = useState([]);
+  const [token, setToken] = useState(() => window.sessionStorage.getItem('videoAccessToken') || '');
+  const [job, setJob] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [downloadBusy, setDownloadBusy] = useState(false);
+
+  useEffect(() => {
+    if (token) window.sessionStorage.setItem('videoAccessToken', token);
+  }, [token]);
+
+  useEffect(() => {
+    if (!job?.job_id || ['succeeded', 'failed'].includes(job.status)) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch(`${API_BASE}/api/local-videos/${encodeURIComponent(job.job_id)}`, {
+          headers: { 'X-Video-Access-Token': token }
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || data.message || 'Could not refresh local video status.');
+        if (!cancelled) { setJob({ ...data, job_id: data.id || job.job_id }); setError(''); }
+      } catch (e) { if (!cancelled) setError(e.message); }
+    }, 3000);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [job, token]);
+
+  async function start(event) {
+    event.preventDefault();
+    setError('');
+    if (!token.trim()) { setError('Enter the Video Access Token already configured on the backend.'); return; }
+    if (!prompt.trim()) { setError('Describe the scenes for your video.'); return; }
+    if (images.length > 8) { setError('Choose up to 8 images.'); return; }
+    if (images.some(file => file.size > 12 * 1024 * 1024)) { setError('Each image must be 12 MB or smaller.'); return; }
+    setBusy(true);
+    setJob(null);
+    try {
+      const data = new FormData();
+      data.append('prompt', prompt);
+      data.append('aspectRatio', ratio);
+      data.append('durationSeconds', String(duration));
+      images.forEach(file => data.append('images', file));
+      const response = await fetch(`${API_BASE}/api/local-videos`, {
+        method: 'POST',
+        headers: { 'X-Video-Access-Token': token },
+        body: data
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail || result.message || 'Could not queue local video.');
+      setJob({ ...result, job_id: result.job_id || result.id });
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function download() {
+    if (!job?.job_id) return;
+    setDownloadBusy(true);
+    setError('');
+    try {
+      const response = await fetch(`${API_BASE}/api/local-videos/${encodeURIComponent(job.job_id)}/download`, {
+        headers: { 'X-Video-Access-Token': token }
+      });
+      if (!response.ok) {
+        let message = 'Could not download the MP4.';
+        try { const data = await response.json(); message = data.detail || message; } catch {}
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `${job.job_id}.mp4`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) { setError(e.message); }
+    finally { setDownloadBusy(false); }
+  }
+
+  const status = String(job?.status || '').toLowerCase();
+  const progress = Math.max(0, Math.min(100, Number(job?.progress) || 0));
+  return <div className="video-workspace">
+    <button className="back-link" onClick={onBack}><ArrowLeft size={15}/> Back to overview</button>
+    <div className="video-intro"><div className="video-mark"><Film size={22}/></div><div><p className="eyebrow">NO PAID AI API</p><h1>Local Python Video</h1><p className="muted">Create motion title cards from prompts or animated slideshows from your own images.</p></div></div>
+    <div className="video-layout">
+      <form className="panel generator-form" onSubmit={start}>
+        <div className="form-section"><label htmlFor="localPrompt">Video scenes / prompt</label><textarea id="localPrompt" rows="5" maxLength="1200" value={prompt} onChange={e => setPrompt(e.target.value)} placeholder="Hyderabad at sunrise. Historic Charminar. Modern HITEC City at dusk." required/><small>{prompt.length}/1200 · Separate scene ideas with full stops or new lines.</small></div>
+        <div className="form-section"><label htmlFor="localImages">Optional images (up to 8)</label><input id="localImages" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setImages(Array.from(e.target.files || []).slice(0, 8))}/><small><ImagePlus size={12} style={{display:'inline',verticalAlign:'middle'}}/> JPEG, PNG or WebP · 12 MB maximum per image. Without images, designed title cards are rendered.</small>{images.length > 0 && <small>{images.length} image(s) selected</small>}</div>
+        <div className="settings-row">
+          <div className="form-section"><label htmlFor="localRatio">Aspect ratio</label><select id="localRatio" value={ratio} onChange={e => setRatio(e.target.value)}><option value="9:16">9:16 · Shorts</option><option value="16:9">16:9 · Landscape</option><option value="1:1">1:1 · Square</option></select></div>
+          <div className="form-section"><label htmlFor="localDuration">Duration</label><select id="localDuration" value={duration} onChange={e => setDuration(Number(e.target.value))}><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
+        </div>
+        <div className="form-section token-section"><label htmlFor="localToken">Dashboard Video Access Token</label><input id="localToken" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} placeholder="Same token used by the existing Video Generator"/></div>
+        {error && <div className="error-box" role="alert">{error}</div>}
+        <button className="generate-button" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={17}/> Queueing…</> : <><Film size={17}/> Create local video</>}</button>
+        <p className="cost-note">This renderer uses Pillow and FFmpeg, not a generative video model. Prompt-only mode makes animated title cards; uploaded images become a motion slideshow. No paid API is called.</p>
+      </form>
+      <aside className="panel job-panel">
+        <div className="panel-head"><div><h2>Local job status</h2><p className="muted">Asynchronous rendering progress</p></div><span className="tag">LOCAL RENDER</span></div>
+        {!job && <div className="empty-job"><div className="empty-icon"><Film size={28}/></div><b>No local job yet</b><p>Submit a prompt to queue your first render.</p></div>}
+        {job && <div className="job-details"><div className="status-line"><span className={status === 'succeeded' ? 'status-dot done' : 'status-dot'}/><b>{status.replaceAll('_',' ')}</b></div><p className="muted">Job ID: {job.job_id}</p><div className="progress"><span style={{width:`${progress}%`}}/></div><small className="muted">{progress}% complete</small>{job.error && <div className="error-box">{job.error}</div>}{status === 'succeeded' && <button className="generate-button" onClick={download} disabled={downloadBusy}>{downloadBusy ? <LoaderCircle className="spin" size={17}/> : <Download size={17}/>} Download MP4</button>}{!['succeeded','failed'].includes(status) && <p className="muted">The dashboard checks status every few seconds. Keep this page open while rendering.</p>}</div>}
+        <div className="provider-note"><b>Rendering limits</b><p>Rendering uses CPU and storage on the Python service. The first local run requires FFmpeg and the server environment variables to be configured.</p></div>
+      </aside>
+    </div>
+  </div>;
+}
