@@ -82,6 +82,7 @@ export default function LocalVideoGenerator({ onBack }) {
     setError('');
     if (!token.trim()) { setError('Enter the Video Access Token already configured on the backend.'); return; }
     if (!prompt.trim()) { setError('Generate or enter a video prompt first.'); return; }
+    if (!Number.isInteger(Number(duration)) || Number(duration) < 4 || Number(duration) > 300) { setError('Choose a duration from 4 to 300 seconds.'); return; }
     if (images.length > 8) { setError('Choose up to 8 images.'); return; }
     if (images.some(file => file.size > 12 * 1024 * 1024)) { setError('Each image must be 12 MB or smaller.'); return; }
     setBusy(true);
@@ -143,7 +144,7 @@ export default function LocalVideoGenerator({ onBack }) {
         <div className="form-section"><label htmlFor="localImages">Optional images (up to 8)</label><input id="localImages" type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => setImages(Array.from(e.target.files || []).slice(0, 8))}/><small><ImagePlus size={12} style={{display:'inline',verticalAlign:'middle'}}/> JPEG, PNG or WebP · 12 MB maximum per image. Without images, designed title cards are rendered.</small>{images.length > 0 && <small>{images.length} image(s) selected</small>}</div>
         <div className="settings-row">
           <div className="form-section"><label htmlFor="localRatio">Aspect ratio</label><select id="localRatio" value={ratio} onChange={e => setRatio(e.target.value)}><option value="9:16">9:16 · Shorts</option><option value="16:9">16:9 · Landscape</option><option value="1:1">1:1 · Square</option></select></div>
-          <div className="form-section"><label htmlFor="localDuration">Duration</label><select id="localDuration" value={duration} onChange={e => setDuration(Number(e.target.value))}><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
+          <div className="form-section"><label htmlFor="localDuration">Duration (4 seconds–5 minutes)</label><input id="localDuration" type="number" min="4" max="300" step="1" value={duration} onChange={e => setDuration(e.target.value === "" ? "" : Math.max(4, Math.min(300, Number(e.target.value))))} required/><small>Choose any whole number of seconds, up to 300 seconds (05:00).</small></div>
         </div>
         <div className="form-section"><label htmlFor="localVoice"><Volume2 size={14} style={{display:'inline',verticalAlign:'middle'}}/> Voiceover language</label><select id="localVoice" value={voiceLanguage} onChange={e => setVoiceLanguage(e.target.value)}><option value="te">Telugu neural voice</option><option value="en">English neural voice</option><option value="auto">Automatic (detect Telugu / English)</option><option value="off">No voiceover</option></select><small>The generated Telugu prompt is narrated in Telugu by default. Neural voice requires internet access; local fallback may sound synthetic.</small></div>
         <div className="form-section token-section"><label htmlFor="localToken">Dashboard Video Access Token</label><input id="localToken" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} placeholder="Same token used by the existing Video Generator"/></div>
