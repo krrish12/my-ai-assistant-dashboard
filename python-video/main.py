@@ -63,7 +63,7 @@ def init_db():
         # instead of leaving the dashboard polling forever.
         conn.execute(
             "UPDATE video_jobs SET status=?, progress=100, error=?, updated_at=? WHERE status IN (?, ?)",
-            ("failed", "Renderer restarted before this job completed. Please submit it again.", now(), "queued", "processing"),
+            ("failed", "Renderer restarted before this job completed. Please submit it again.", datetime.now(timezone.utc).isoformat(), "queued", "processing"),
         )
 
 
