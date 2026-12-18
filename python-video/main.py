@@ -58,6 +58,13 @@ def init_db():
                 updated_at TEXT NOT NULL
             )
         """)
+        # BackgroundTasks are process-local. Any queued or processing job left
+        # in the database after a restart cannot resume, so mark it interrupted
+        # instead of leaving the dashboard polling forever.
+        conn.execute(
+            "UPDATE video_jobs SET status=?, progress=100, error=?, updated_at=? WHERE status IN (?, ?)",
+            ("failed", "Renderer restarted before this job completed. Please submit it again.", now(), "queued", "processing"),
+        )
 
 
 init_db()
