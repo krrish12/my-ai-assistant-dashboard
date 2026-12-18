@@ -78,3 +78,28 @@ Configure these variables on the Spring Boot backend only:
 Also set `LOCAL_VIDEO_ACCESS_TOKEN` on the Python service. Never expose it in React or commit it to Git. The browser sends only the existing dashboard token to Spring Boot; Spring Boot adds the private Python token when proxying requests.
 
 The dashboard routes are `POST /api/local-videos`, `GET /api/local-videos/{jobId}`, and `GET /api/local-videos/{jobId}/download`. The Python service must be running and reachable before the Local Python Video tab can create jobs. The feature is not deployed or activated by this code change.
+
+
+#### Run the local Python renderer on your computer
+
+Requirements: Python 3.12+, FFmpeg available on your system PATH, and the packages in `python-video/requirements.txt`.
+
+```bash
+cd python-video
+python -m venv .venv
+# Activate the virtual environment, then:
+pip install -r requirements.txt
+# Set a private token in your shell; do not commit it.
+export LOCAL_VIDEO_ACCESS_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+uvicorn main:app --host 127.0.0.1 --port 8001
+```
+
+For local Spring Boot development, set `PYTHON_VIDEO_SERVICE_URL=http://127.0.0.1:8001`, set `LOCAL_VIDEO_ACCESS_TOKEN` to the same private token on the backend, and set `VIDEO_API_ACCESS_TOKEN` to the existing dashboard access token. Keep all three values in your local environment or secret manager, never in source control.
+
+#### Automated checks
+
+- Python renderer: `cd python-video && pip install -r requirements.txt pytest httpx && pytest -q`
+- Backend: `mvn -B -f backend/pom.xml verify`
+- Frontend: `cd frontend && npm install --no-audit --no-fund && npm run build`
+
+The renderer stores job metadata and MP4 files on its local filesystem. On free ephemeral hosting, these files can be lost when the service restarts or is replaced. Background jobs are process-local and do not survive a restart. This implementation is intended for local testing and low-volume experimentation, not durable production processing.
