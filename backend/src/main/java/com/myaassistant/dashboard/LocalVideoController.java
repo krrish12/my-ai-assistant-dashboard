@@ -7,6 +7,9 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpHeaders;
@@ -146,6 +149,14 @@ public class LocalVideoController {
         : status.is4xxClientError()
             ? "The local renderer rejected the request (HTTP " + status.value() + ")."
             : "The local video service returned an error.";
+    try {
+      JsonNode upstream = new ObjectMapper().readTree(error.getResponseBodyAsString());
+      if (upstream != null && upstream.hasNonNull("detail")) {
+        detail = upstream.get("detail").asText();
+      }
+    } catch (Exception ignored) {
+      // Keep the safe fallback message when the Python service response is not JSON.
+    }
     return ResponseEntity.status(status).body(Map.of("detail", detail));
   }
 
