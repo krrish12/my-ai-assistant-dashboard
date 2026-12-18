@@ -16,6 +16,9 @@ export default function LocalVideoGenerator({ onBack }) {
   const [busy, setBusy] = useState(false);
   const [promptBusy, setPromptBusy] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const [aiClipBusy, setAiClipBusy] = useState(false);
+  const [aiClipDuration, setAiClipDuration] = useState(5);
+  const [aiClipUrl, setAiClipUrl] = useState('');
   const [pollAttempt, setPollAttempt] = useState(0);
 
   useEffect(() => {
@@ -74,6 +77,36 @@ export default function LocalVideoGenerator({ onBack }) {
       setError(e.message || 'Could not generate the AI prompt.');
     } finally {
       setPromptBusy(false);
+    }
+  }
+
+
+  async function generateAiScene() {
+    setError('');
+    if (!token.trim()) { setError('Enter the Video Access Token configured on the backend.'); return; }
+    if (!prompt.trim()) { setError('Generate or enter a video prompt first.'); return; }
+    setAiClipBusy(true);
+    setAiClipUrl('');
+    try {
+      const response = await fetch(`${API_BASE}/api/local-videos/ai-video/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Video-Access-Token': token },
+        body: JSON.stringify({ prompt: prompt.trim(), aspect_ratio: ratio, duration_seconds: Number(aiClipDuration) })
+      });
+      if (!response.ok) {
+        const responseText = await response.text();
+        let message = 'AI video generation failed.';
+        try { const data = JSON.parse(responseText); message = data.detail || data.message || message; }
+        catch { if (responseText) message = responseText.slice(0, 250); }
+        throw new Error(message);
+      }
+      const blob = await response.blob();
+      if (!blob.type.includes('video') || blob.size < 1024) throw new Error('The AI provider returned an empty or invalid video.');
+      setAiClipUrl(URL.createObjectURL(blob));
+    } catch (e) {
+      setError(e.message || 'AI video generation failed.');
+    } finally {
+      setAiClipBusy(false);
     }
   }
 
@@ -150,6 +183,19 @@ export default function LocalVideoGenerator({ onBack }) {
         <div className="form-section token-section"><label htmlFor="localToken">Dashboard Video Access Token</label><input id="localToken" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} placeholder="Same token used by the existing Video Generator"/></div>
         {error && <div className="error-box" role="alert">{error}</div>}
         <button className="generate-button" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={17}/> Queueing…</> : <><Film size={17}/> Create local video</>}</button>
+        <div className="form-section ai-video-test">
+          <label htmlFor="aiClipDuration">Real AI video test clip</label>
+          <div className="settings-row">
+            <select id="aiClipDuration" value={aiClipDuration} onChange={e => setAiClipDuration(Number(e.target.value))}>
+              <option value={3}>3 seconds</option><option value={5}>5 seconds</option><option value={8}>8 seconds</option><option value={10}>10 seconds</option><option value={15}>15 seconds</option>
+            </select>
+            <button className="generate-button" type="button" onClick={generateAiScene} disabled={aiClipBusy || busy}>
+              {aiClipBusy ? <><LoaderCircle className="spin" size={17}/> Generating real AI video…</> : <><Film size={17}/> Generate real AI video scene</>}
+            </button>
+          </div>
+          <small>This sends your prompt to Gemini Omni on Google Cloud and returns an actual MP4 scene. Generation is only requested when you press this button; Google Cloud billing or credits may apply.</small>
+          {aiClipUrl && <div className="video-result"><video controls playsInline src={aiClipUrl}/><a href={aiClipUrl} download="ai-generated-scene.mp4">Download AI-generated scene</a></div>}
+        </div>
         <p className="cost-note">AI prompt generation uses Gemini when configured and may be subject to free-tier limits. The video renderer itself uses Pillow and FFmpeg, not a generative video model. Prompt-only mode makes animated title cards; uploaded images become a motion slideshow. No paid API is called.</p>
       </form>
       <aside className="panel job-panel">
