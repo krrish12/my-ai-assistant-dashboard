@@ -91,11 +91,18 @@ def get_job(job_id: str):
     return dict(row)
 
 
-def find_font(size: int):
-    candidates = [
+def find_font(size: int, text: str = ""):
+    is_telugu = any("\\u0c00" <= char <= "\\u0c7f" for char in text)
+    candidates = []
+    if is_telugu:
+        candidates.extend([
+            "/usr/share/fonts/truetype/noto/NotoSansTelugu-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSansTelugu-Regular.ttf",
+        ])
+    candidates.extend([
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
         "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
-    ]
+    ])
     for candidate in candidates:
         if Path(candidate).exists():
             return ImageFont.truetype(candidate, size=size)
@@ -129,8 +136,8 @@ def make_title_card(text: str, output: Path, size: tuple[int, int], index: int):
     draw = ImageDraw.Draw(image, "RGBA")
     draw.ellipse((int(width*.65), int(height*.12), int(width*1.15), int(height*.62)), fill=(36, 105, 190, 55))
     draw.rounded_rectangle((int(width*.07), int(height*.30), int(width*.93), int(height*.72)), radius=28, fill=(4, 10, 24, 155), outline=(125, 180, 255, 100), width=2)
-    title_font = find_font(max(28, int(width * .065)))
-    sub_font = find_font(max(18, int(width * .027)))
+    title_font = find_font(max(28, int(width * .065)), text)
+    sub_font = find_font(max(18, int(width * .027)), footer if 'footer' in locals() else text)
     lines = wrap_text(draw, text, title_font, int(width*.76))
     line_height = int(width*.085)
     total_height = len(lines) * line_height
@@ -151,7 +158,7 @@ def prepare_scene(source: Path, target: Path, size: tuple[int, int], caption: st
     overlay = Image.new("RGBA", size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     draw.rectangle((0, int(height*.72), width, height), fill=(0, 0, 0, 145))
-    font = find_font(max(22, int(width*.04)))
+    font = find_font(max(22, int(width*.04)), caption)
     lines = wrap_text(draw, caption, font, int(width*.84))
     y = int(height*.77)
     for line in lines:
@@ -179,11 +186,10 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
             scene_files.append(scene_path)
             update_job(job_id, progress=10 + int(25 * (i + 1) / scenes))
 
-        segment_seconds = max(2, duration // scenes)
-        remainder = duration - segment_seconds * scenes
+        segment_seconds = duration / scenes
         segment_paths = []
         for i, scene in enumerate(scene_files):
-            seconds = segment_seconds + (1 if i < remainder else 0)
+            seconds = segment_seconds
             segment = work_dir / f"segment_{i:02d}.mp4"
             command = [
                 "ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-i", str(scene),
