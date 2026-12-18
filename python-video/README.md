@@ -43,7 +43,7 @@ curl -X POST http://127.0.0.1:8001/api/local-video/jobs \
 
 ## Dashboard integration
 
-Keep the existing Spring Boot routes and features intact. Add a server-to-server adapter in Spring Boot that forwards the authenticated dashboard request to this service, stores/returns the Python job ID, and proxies status/download responses. Spring Boot should read `PYTHON_VIDEO_SERVICE_URL` and `LOCAL_VIDEO_ACCESS_TOKEN` from Render environment variables; do not expose the token to React. Set the service URL to the Python service's private/internal URL when both services are in the same hosting network.
+The dashboard adapter is implemented in `backend/src/main/java/com/myaassistant/dashboard/LocalVideoController.java`. It exposes `POST /api/local-videos`, `GET /api/local-videos/{jobId}`, and `GET /api/local-videos/{jobId}/download`, forwarding requests to this Python service. The React dashboard sends only the existing `VIDEO_API_ACCESS_TOKEN` to Spring Boot; Spring Boot adds the private `LOCAL_VIDEO_ACCESS_TOKEN` when calling Python. Configure `PYTHON_VIDEO_SERVICE_URL` and `LOCAL_VIDEO_ACCESS_TOKEN` on the Spring Boot backend, and set the matching `LOCAL_VIDEO_ACCESS_TOKEN` on Python. Set the service URL to the Python service's private/internal URL when both services share a hosting network.
 
 The renderer uses FastAPI BackgroundTasks and SQLite for this starter implementation. For multi-instance or restart-safe production processing, move jobs to a durable queue and use persistent shared storage before scaling horizontally.
 
