@@ -102,3 +102,27 @@ def test_prompt_only_keeps_full_prompt_in_one_scene():
 
 def test_image_scenes_split_prompt_into_captions():
     assert main.build_scene_captions("First scene. Second scene!", 2) == ["First scene", "Second scene"]
+
+
+def test_init_db_marks_interrupted_jobs_failed(monkeypatch, tmp_path):
+    database_path = tmp_path / "jobs.sqlite3"
+    monkeypatch.setattr(main, "DB_PATH", database_path)
+    main.init_db()
+
+    with main.db() as conn:
+        for job_id, status in (("queued-job", "queued"), ("running-job", "processing"), ("done-job", "succeeded")):
+            conn.execute(
+                "INSERT INTO video_jobs(id,status,prompt,aspect_ratio,duration_seconds,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                (job_id, status, "test", "9:16", 4, main.now(), main.now()),
+            )
+
+    main.init_db()
+
+    with main.db() as conn:
+        statuses = {row["id"]: row["status"] for row in conn.execute("SELECT id,status FROM video_jobs")}
+
+    assert statuses == {
+        "queued-job": "failed",
+        "running-job": "failed",
+        "done-job": "succeeded",
+    }
