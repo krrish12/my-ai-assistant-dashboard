@@ -312,6 +312,8 @@ def test_tts_voice_can_be_configured(monkeypatch):
 
 
 def test_voiceover_is_optional_when_espeak_is_unavailable(monkeypatch, tmp_path):
+    # Keep this fallback test deterministic even when CI has internet access.
+    monkeypatch.setenv("LOCAL_VIDEO_NEURAL_TTS_ENABLED", "false")
     monkeypatch.setattr(main.shutil, "which", lambda _: None)
     assert main.make_voiceover("Hyderabad at sunrise", tmp_path / "voice.wav") is None
 
