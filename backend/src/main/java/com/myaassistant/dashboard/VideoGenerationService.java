@@ -78,7 +78,7 @@ public class VideoGenerationService {
       endpoint = "/image_to_video";
       body.put("promptImage", imageUrl);
     }
-    Map<String, Object> response = postJson(RUNWAY_BASE + endpoint, runwayApiKey, body, true, null);
+    Map<String, Object> response = postJson(runwayBase + endpoint, runwayApiKey, body, true, null);
     String providerId = string(response.get("id"));
     if (providerId.isBlank()) throw new IllegalStateException("Runway accepted no task ID.");
     String id = "rw_" + providerId;
@@ -92,7 +92,7 @@ public class VideoGenerationService {
     body.put("image", imageUrl);
     body.put("seconds", duration);
     body.put("aspect_ratio", ratio);
-    Map<String, Object> response = postJson(BIGMODEL_BASE + "/videos", bigModelApiKey, body, false, UUID.randomUUID().toString());
+    Map<String, Object> response = postJson(bigModelBase + "/videos", bigModelApiKey, body, false, UUID.randomUUID().toString());
     String providerId = string(response.get("id"));
     if (providerId.isBlank()) throw new IllegalStateException("BigModel accepted no task ID.");
     String id = "bm_" + providerId;
@@ -110,7 +110,7 @@ public class VideoGenerationService {
         imageBody.put("prompt", "Create a polished cinematic first frame for this video. Aspect ratio " + ratio + ". Scene: " + prompt);
         imageBody.put("size", imageSize(ratio));
         imageBody.put("n", 1);
-        Map<String, Object> imageResponse = postJson(BIGMODEL_BASE + "/images/generations", bigModelApiKey, imageBody, false, null);
+        Map<String, Object> imageResponse = postJson(bigModelBase + "/images/generations", bigModelApiKey, imageBody, false, null);
         Object dataValue = imageResponse.get("data");
         if (!(dataValue instanceof List<?> data) || data.isEmpty() || !(data.get(0) instanceof Map<?, ?> first)) {
           throw new IllegalStateException("BigModel image generation returned no image URL.");
@@ -124,7 +124,7 @@ public class VideoGenerationService {
         videoBody.put("image", firstFrame);
         videoBody.put("seconds", duration);
         videoBody.put("aspect_ratio", ratio);
-        Map<String, Object> videoResponse = postJson(BIGMODEL_BASE + "/videos", bigModelApiKey, videoBody, false, UUID.randomUUID().toString());
+        Map<String, Object> videoResponse = postJson(bigModelBase + "/videos", bigModelApiKey, videoBody, false, UUID.randomUUID().toString());
         state.providerTaskId = string(videoResponse.get("id"));
         if (state.providerTaskId.isBlank()) throw new IllegalStateException("BigModel accepted no video task ID.");
         state.status = stringOr(videoResponse.get("status"), "queued").toLowerCase(Locale.ROOT);
@@ -137,7 +137,7 @@ public class VideoGenerationService {
   }
 
   private Map<String, Object> getBigModelTask(String taskId) {
-    return getJson(BIGMODEL_BASE + "/videos/" + taskId, bigModelApiKey, false);
+    return getJson(bigModelBase + "/videos/" + taskId, bigModelApiKey, false);
   }
 
   private Map<String, Object> mergeProviderResult(JobState state, Map<String, Object> providerJob) {
