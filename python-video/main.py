@@ -137,7 +137,7 @@ def make_title_card(text: str, output: Path, size: tuple[int, int], index: int):
     draw.ellipse((int(width*.65), int(height*.12), int(width*1.15), int(height*.62)), fill=(36, 105, 190, 55))
     draw.rounded_rectangle((int(width*.07), int(height*.30), int(width*.93), int(height*.72)), radius=28, fill=(4, 10, 24, 155), outline=(125, 180, 255, 100), width=2)
     title_font = find_font(max(28, int(width * .065)), text)
-    sub_font = find_font(max(18, int(width * .027)), footer if 'footer' in locals() else text)
+    sub_font = find_font(max(18, int(width * .027)))
     lines = wrap_text(draw, text, title_font, int(width*.76))
     line_height = int(width*.085)
     total_height = len(lines) * line_height
