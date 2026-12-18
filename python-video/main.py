@@ -11,6 +11,11 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
+from base64 import b64decode
+from io import BytesIO
+
+from pydantic import BaseModel, Field
+from fastapi.responses import StreamingResponse
 
 from fastapi import BackgroundTasks, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import FileResponse
@@ -325,6 +330,118 @@ def render_job(job_id: str, prompt: str, ratio: str, duration: int, source_files
                 pass
         RENDER_LIMIT.release()
         JOB_ADMISSION.release()
+
+
+class AIVideoRequest(BaseModel):
+    prompt: str = Field(min_length=5, max_length=1200)
+    aspect_ratio: Literal["9:16", "16:9"] = "9:16"
+    duration_seconds: int = Field(default=5, ge=3, le=15)
+
+
+def generate_google_ai_video(prompt: str, aspect_ratio: str, duration_seconds: int) -> bytes:
+    """Generate one short real video clip using Gemini Omni on Vertex AI.
+
+    This route deliberately requires Google Cloud OAuth credentials and a
+    project ID; a Gemini AI Studio API key is not accepted for this endpoint.
+    """
+    import json
+    import google.auth
+    from google.auth.transport.requests import AuthorizedSession
+    from google.oauth2 import service_account
+
+    project_id = (os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GCLOUD_PROJECT") or "").strip()
+    if not project_id:
+        raise HTTPException(
+            status_code=503,
+            detail="AI video is not configured. Set GOOGLE_CLOUD_PROJECT and Google Cloud service-account credentials on the Python service.",
+        )
+
+    scopes = ["https://www.googleapis.com/auth/cloud-platform"]
+    service_account_json = os.getenv("GOOGLE_SERVICE_ACCOUNT_JSON", "").strip()
+    try:
+        if service_account_json:
+            credentials = service_account.Credentials.from_service_account_info(
+                json.loads(service_account_json), scopes=scopes
+            )
+        else:
+            credentials, discovered_project = google.auth.default(scopes=scopes)
+            if not project_id and discovered_project:
+                project_id = discovered_project
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail="Google Cloud authentication is not configured. Add a service-account JSON credential to the Python service.",
+        ) from exc
+
+    model = os.getenv("GOOGLE_VIDEO_MODEL", "gemini-omni-1.2-flash").strip()
+    endpoint = (
+        "https://aiplatform.googleapis.com/v1beta1/projects/"
+        + project_id
+        + "/locations/global/interactions"
+    )
+    payload = {
+        "model": model,
+        "store": False,
+        "input": [{"type": "text", "text": prompt}],
+        "response_format": [{
+            "type": "video",
+            "delivery": "inline",
+            "aspect_ratio": aspect_ratio,
+            "resolution": "720p",
+            "duration": f"{duration_seconds}s",
+        }],
+        "generation_config": {"video_config": {"task": "text_to_video"}},
+    }
+    session = AuthorizedSession(credentials)
+    try:
+        response = session.post(endpoint, json=payload, timeout=(15, 240))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Google AI video service could not be reached. Please try again.") from exc
+    if response.status_code >= 400:
+        # Do not return raw upstream bodies; they can contain project metadata.
+        if response.status_code in (401, 403):
+            detail = "Google Cloud rejected video-generation access. Check the service account role and Gemini platform API access."
+        elif response.status_code == 429:
+            detail = "Google AI video quota or rate limit reached. No automatic retry was attempted."
+        elif response.status_code == 400:
+            detail = "Google AI rejected the video request. Check the selected model and prompt."
+        else:
+            detail = f"Google AI video generation failed (HTTP {response.status_code})."
+        raise HTTPException(status_code=502, detail=detail)
+
+    try:
+        result = response.json()
+        for step in result.get("steps", []):
+            if step.get("type") != "model_output":
+                continue
+            for item in step.get("content", []):
+                if item.get("type") == "video" and item.get("data"):
+                    video_bytes = b64decode(item["data"], validate=True)
+                    if len(video_bytes) > 1024 and video_bytes[4:8] == b"ftyp":
+                        return video_bytes
+        raise ValueError("No inline MP4 video was returned.")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Google AI returned no usable MP4 video. Please try a shorter or clearer prompt.") from exc
+
+
+@app.post("/api/ai-video/generate")
+def generate_ai_video(
+    request: AIVideoRequest,
+    x_video_access_token: str | None = Header(default=None),
+):
+    require_token(x_video_access_token)
+    video_bytes = generate_google_ai_video(
+        request.prompt.strip(), request.aspect_ratio, request.duration_seconds
+    )
+    return StreamingResponse(
+        BytesIO(video_bytes),
+        media_type="video/mp4",
+        headers={
+            "Content-Disposition": 'inline; filename="ai-generated-scene.mp4"',
+            "X-Video-Model": os.getenv("GOOGLE_VIDEO_MODEL", "gemini-omni-1.2-flash"),
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @app.get("/health")
