@@ -103,7 +103,7 @@ public class LocalVideoController {
         .body(request).retrieve().body(byte[].class);
     return ResponseEntity.ok()
         .contentType(MediaType.parseMediaType("video/mp4"))
-        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\\"ai-generated-scene.mp4\\"")
+        .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"ai-generated-scene.mp4\"")
         .header(HttpHeaders.CACHE_CONTROL, "no-store")
         .body(bytes);
   }
