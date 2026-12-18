@@ -7,6 +7,7 @@ export default function LocalVideoGenerator({ onBack }) {
   const [prompt, setPrompt] = useState('');
   const [ratio, setRatio] = useState('9:16');
   const [duration, setDuration] = useState(12);
+  const [voiceLanguage, setVoiceLanguage] = useState('auto');
   const [images, setImages] = useState([]);
   const [token, setToken] = useState(() => window.sessionStorage.getItem('videoAccessToken') || '');
   const [job, setJob] = useState(null);
@@ -54,6 +55,7 @@ export default function LocalVideoGenerator({ onBack }) {
       data.append('prompt', prompt);
       data.append('aspectRatio', ratio);
       data.append('durationSeconds', String(duration));
+      data.append('voiceLanguage', voiceLanguage);
       images.forEach(file => data.append('images', file));
       const response = await fetch(`${API_BASE}/api/local-videos`, {
         method: 'POST',
@@ -106,6 +108,7 @@ export default function LocalVideoGenerator({ onBack }) {
           <div className="form-section"><label htmlFor="localRatio">Aspect ratio</label><select id="localRatio" value={ratio} onChange={e => setRatio(e.target.value)}><option value="9:16">9:16 · Shorts</option><option value="16:9">16:9 · Landscape</option><option value="1:1">1:1 · Square</option></select></div>
           <div className="form-section"><label htmlFor="localDuration">Duration</label><select id="localDuration" value={duration} onChange={e => setDuration(Number(e.target.value))}><option value="4">4 seconds</option><option value="8">8 seconds</option><option value="12">12 seconds</option><option value="20">20 seconds</option><option value="30">30 seconds</option></select></div>
         </div>
+        <div className="form-section"><label htmlFor="localVoice">Voiceover</label><select id="localVoice" value={voiceLanguage} onChange={e => setVoiceLanguage(e.target.value)}><option value="auto">Automatic (detect Telugu / English)</option><option value="te">Telugu narration</option><option value="en">English narration</option><option value="off">No voiceover</option></select><small>Uses offline eSpeak NG when available. Voice quality depends on installed language data.</small></div>
         <div className="form-section token-section"><label htmlFor="localToken">Dashboard Video Access Token</label><input id="localToken" type="password" autoComplete="off" value={token} onChange={e => setToken(e.target.value)} placeholder="Same token used by the existing Video Generator"/></div>
         {error && <div className="error-box" role="alert">{error}</div>}
         <button className="generate-button" type="submit" disabled={busy}>{busy ? <><LoaderCircle className="spin" size={17}/> Queueing…</> : <><Film size={17}/> Create local video</>}</button>
